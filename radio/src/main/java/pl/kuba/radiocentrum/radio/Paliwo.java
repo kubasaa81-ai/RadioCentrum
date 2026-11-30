@@ -118,6 +118,31 @@ final class Paliwo {
         ed.apply();
     }
 
+    /** Litry tankowania: z dystrybutora (poprawione na telefonie) albo z różnicy wskaźnika w baku. */
+    static double litersOf(JSONObject e) {
+        return e.has("l") ? e.optDouble("l") : e.optInt("after") - e.optInt("before");
+    }
+
+    /** Poprawka z telefonu: prawdziwe litry (i kwota) z dystrybutora dla tankowania o czasie t. */
+    static synchronized boolean fix(Context c, long t, double l, double zl) {
+        app = c.getApplicationContext();
+        JSONArray log = log();
+        for (int i = 0; i < log.length(); i++) {
+            JSONObject e = log.optJSONObject(i);
+            if (e == null || e.optLong("t") != t) continue;
+            try {
+                if (l > 0) e.put("l", l);
+                else e.remove("l");
+                if (zl > 0) e.put("zl", zl);
+                else e.remove("zl");
+            } catch (Exception ignored) {
+            }
+            p().edit().putString("log", log.toString()).apply();
+            return true;
+        }
+        return false;
+    }
+
     static JSONArray log() {
         try {
             return new JSONArray(p().getString("log", "[]"));
@@ -164,10 +189,12 @@ final class Paliwo {
         for (int i = log.length() - 1; i >= 0 && i >= log.length() - 15; i--) {
             JSONObject e = log.optJSONObject(i);
             if (e == null) continue;
-            lg.append(df.format(new Date(e.optLong("t")))).append("  ·  +")
-                    .append(e.optInt("after") - e.optInt("before")).append(" L  (")
-                    .append(e.optInt("before")).append(" → ").append(e.optInt("after")).append(" L)  ·  ")
-                    .append(e.optInt("km")).append(" km");
+            lg.append(df.format(new Date(e.optLong("t")))).append("  ·  +");
+            if (e.has("l")) lg.append(String.format(Locale.US, "%.2f L ✔ dystrybutor", e.optDouble("l")));
+            else lg.append(e.optInt("after") - e.optInt("before")).append(" L (wskaźnik ")
+                    .append(e.optInt("before")).append(" → ").append(e.optInt("after")).append(" L)");
+            if (e.has("zl")) lg.append(String.format(Locale.US, "  ·  %.2f zł", e.optDouble("zl")));
+            lg.append("  ·  ").append(e.optInt("km")).append(" km");
             if (e.has("cons")) {
                 lg.append("  ·  ").append(String.format(Locale.US, "%.1f l/100", e.optDouble("cons")));
                 sumC += e.optDouble("cons");

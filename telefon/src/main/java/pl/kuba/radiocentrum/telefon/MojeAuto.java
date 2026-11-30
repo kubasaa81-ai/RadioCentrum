@@ -214,7 +214,10 @@ public class MojeAuto extends Activity {
         col.addView(r3, lp(8));
 
         // --- tankowania
-        col.addView(card("⛽ Tankowania", refuels(s), 0xFF00838F), lp(14));
+        col.addView(card("⛽ Tankowania", refuels(s, sp), 0xFF00838F), lp(14));
+        if (s.optJSONArray("refuels") != null && s.optJSONArray("refuels").length() > 0) {
+            col.addView(button("✏️ Wpisz litry z dystrybutora", 0xFF00838F, v -> pickRefuel(s)), lp(8));
+        }
 
         // --- postoje na silniku
         col.addView(card("⏱ Postoje na pracującym silniku (powyżej 5 min)", idles(s), 0xFF546E7A), lp(14));
@@ -289,7 +292,7 @@ public class MojeAuto extends Activity {
             while (it.hasNext()) {
                 String k = it.next();
                 JSONArray v = months.optJSONArray(k);
-                if (v != null) m.put(k, new double[]{v.optInt(1) - v.optInt(0), 0});
+                if (v != null) m.put(k, new double[]{v.optInt(1) - v.optInt(0), 0, 0, 0});
             }
         }
         SimpleDateFormat mf = new SimpleDateFormat("yyyy-MM", Locale.ROOT);
@@ -299,12 +302,17 @@ public class MojeAuto extends Activity {
                 if (e == null) continue;
                 String k = mf.format(new Date(e.optLong("t")));
                 double[] v = m.get(k);
-                if (v == null) m.put(k, v = new double[]{0, 0});
-                v[1] += e.optInt("after") - e.optInt("before");
+                if (v == null) m.put(k, v = new double[]{0, 0, 0, 0});
+                double lit = liters(e, sp), z = zl(e, sp);
+                v[1] += lit;
+                if (z > 0) v[2] += z;             // kwota z paragonu
+                else {
+                    v[2] += lit * sp.getFloat("price", 0); // z ceny paliwa
+                    v[3] = 1;                     // część kwoty szacowana
+                }
             }
         }
         if (m.isEmpty()) return "Brak danych – zbierają się od teraz.";
-        float price = sp.getFloat("price", 0);
         StringBuilder sb = new StringBuilder();
         String[] names = {"styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień",
                 "wrzesień", "październik", "listopad", "grudzień"};
@@ -317,8 +325,8 @@ public class MojeAuto extends Activity {
             sb.append(names[mo]).append(" ").append(k, 0, 4).append(":  ")
                     .append((int) v[0]).append(" km");
             if (v[1] > 0) {
-                sb.append(" · zatankowano ").append((int) v[1]).append(" L");
-                if (price > 0) sb.append(String.format(Locale.US, " · %.0f zł", v[1] * price));
+                sb.append(" · zatankowano ").append(String.format(Locale.US, "%.1f L", v[1]));
+                if (v[2] > 0) sb.append(String.format(Locale.US, v[3] > 0 ? " · ok. %.0f zł" : " · %.0f zł", v[2]));
             }
             sb.append("\n");
         }
@@ -326,20 +334,131 @@ public class MojeAuto extends Activity {
         return sb.toString();
     }
 
-    private static String refuels(JSONObject s) {
+    /** Litry: wpisane z dystrybutora (telefon lub radio), inaczej różnica wskaźnika w baku. */
+    private static double liters(JSONObject e, SharedPreferences sp) {
+        float f = sp.getFloat("fixL_" + e.optLong("t"), 0);
+        if (f > 0) return f;
+        if (e.has("l")) return e.optDouble("l");
+        return e.optInt("after") - e.optInt("before");
+    }
+
+    private static boolean fixed(JSONObject e, SharedPreferences sp) {
+        return sp.getFloat("fixL_" + e.optLong("t"), 0) > 0 || e.has("l");
+    }
+
+    private static double zl(JSONObject e, SharedPreferences sp) {
+        float f = sp.getFloat("fixZ_" + e.optLong("t"), 0);
+        if (f > 0) return f;
+        return e.optDouble("zl", 0);
+    }
+
+    private static String refuels(JSONObject s, SharedPreferences sp) {
         JSONArray a = s.optJSONArray("refuels");
         if (a == null || a.length() == 0) return "Brak – zapisze się samo przy tankowaniu (min. 5 L).";
         List<String> rows = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject e = a.optJSONObject(i);
             if (e == null) continue;
-            String r = fmtTime(e.optLong("t")) + "  +" + (e.optInt("after") - e.optInt("before")) + " L  ("
-                    + e.optInt("before") + "→" + e.optInt("after") + " L)  " + e.optInt("km") + " km";
+            String r;
+            if (fixed(e, sp)) {
+                r = fmtTime(e.optLong("t")) + String.format(Locale.US, "  +%.2f L ✔", liters(e, sp));
+                double z = zl(e, sp);
+                if (z > 0) r += String.format(Locale.US, "  %.2f zł", z);
+                r += "  " + e.optInt("km") + " km";
+            } else {
+                r = fmtTime(e.optLong("t")) + "  ok. +" + (e.optInt("after") - e.optInt("before")) + " L  (wskaźnik "
+                        + e.optInt("before") + "→" + e.optInt("after") + " L)  " + e.optInt("km") + " km";
+            }
             if (e.has("cons")) r += String.format(Locale.US, "  ·  %.1f l/100", e.optDouble("cons"));
             rows.add(r);
         }
         Collections.reverse(rows);
-        return android.text.TextUtils.join("\n", rows.subList(0, Math.min(20, rows.size())));
+        return android.text.TextUtils.join("\n", rows.subList(0, Math.min(20, rows.size())))
+                + "\n\n„ok.” = z wskaźnika w baku (± 2–3 L). ✔ = wpisane z dystrybutora.";
+    }
+
+    /** Wybór tankowania do poprawienia (najnowsze na górze). */
+    private void pickRefuel(JSONObject s) {
+        final JSONArray a = s.optJSONArray("refuels");
+        if (a == null || a.length() == 0) return;
+        final SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final List<JSONObject> list = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = a.length() - 1; i >= 0 && list.size() < 15; i--) {
+            JSONObject e = a.optJSONObject(i);
+            if (e == null) continue;
+            list.add(e);
+            names.add(fmtTime(e.optLong("t")) + "  " + (fixed(e, sp)
+                    ? String.format(Locale.US, "%.2f L ✔", liters(e, sp))
+                    : "ok. " + (e.optInt("after") - e.optInt("before")) + " L"));
+        }
+        if (list.size() == 1) {
+            askLiters(list.get(0));
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Które tankowanie poprawić?")
+                .setItems(names.toArray(new String[0]), (d, w) -> askLiters(list.get(w)))
+                .setNegativeButton("Anuluj", null)
+                .show();
+    }
+
+    /** Okno: litry i kwota z dystrybutora / paragonu. */
+    private void askLiters(final JSONObject e) {
+        final SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final long t = e.optLong("t");
+        float dp = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) (20 * dp), (int) (8 * dp), (int) (20 * dp), 0);
+        TextView info = new TextView(this);
+        info.setText(fmtTime(t) + " · " + e.optInt("km") + " km\nWskaźnik w baku pokazał ok. "
+                + (e.optInt("after") - e.optInt("before")) + " L.");
+        info.setTextSize(15);
+        box.addView(info);
+        final EditText l = new EditText(this);
+        l.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        l.setHint("Litry z dystrybutora, np. 20.98");
+        if (fixed(e, sp)) l.setText(String.format(Locale.US, "%.2f", liters(e, sp)));
+        box.addView(l);
+        final EditText z = new EditText(this);
+        z.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        z.setHint("Kwota w zł (nieobowiązkowo), np. 152.10");
+        if (zl(e, sp) > 0) z.setText(String.format(Locale.US, "%.2f", zl(e, sp)));
+        box.addView(z);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("⛽ Litry z dystrybutora")
+                .setView(box)
+                .setPositiveButton("Zapisz", (d, w) -> {
+                    double lv, zv = 0;
+                    try {
+                        lv = Double.parseDouble(l.getText().toString().trim().replace(',', '.'));
+                        String zs = z.getText().toString().trim().replace(',', '.');
+                        if (!zs.isEmpty()) zv = Double.parseDouble(zs);
+                    } catch (Exception ex) {
+                        Toast.makeText(this, "Wpisz liczbę, np. 20.98", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (lv <= 0 || lv > 120) {
+                        Toast.makeText(this, "Podaj litry z dystrybutora (np. 20.98)", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    SharedPreferences.Editor ed = sp.edit().putFloat("fixL_" + t, (float) lv);
+                    if (zv > 0) {
+                        ed.putFloat("fixZ_" + t, (float) zv);
+                        ed.putFloat("price", (float) (Math.round(zv / lv * 100) / 100.0)); // cena z paragonu
+                    } else {
+                        ed.remove("fixZ_" + t);
+                    }
+                    ed.apply();
+                    PhoneService ps = PhoneService.instance;
+                    if (ps != null) ps.sendRefuelFix(t, lv, zv);
+                    Toast.makeText(this, zv > 0 ? "Zapisane. Cena paliwa ustawiona z paragonu."
+                            : "Zapisane.", Toast.LENGTH_SHORT).show();
+                    build();
+                })
+                .setNegativeButton("Anuluj", null)
+                .show();
     }
 
     private static String idles(JSONObject s) {

@@ -686,6 +686,11 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
         send(J.obj("t", "get_state"));
     }
 
+    /** Poprawka tankowania: prawdziwe litry i kwota z dystrybutora (tt = czas wpisu w dzienniku radia). */
+    public void sendRefuelFix(long tt, double l, double zl) {
+        send(J.obj("t", "refuel_fix", "tt", tt, "l", l, "zl", zl));
+    }
+
     public void requestFileList() {
         send(J.obj("t", "listfiles"));
     }

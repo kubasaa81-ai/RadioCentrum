@@ -459,6 +459,10 @@ public class RadioService extends Service implements Link.Handler {
             case "get_state":
                 Auto.sendState(this, false);
                 return;
+            case "refuel_fix":
+                Paliwo.fix(this, m.optLong("tt"), m.optDouble("l", 0), m.optDouble("zl", 0));
+                Auto.sendState(this, false);
+                return;
             case "listfiles":
                 new Thread(this::sendFileList, "rc-files").start();
                 return;
