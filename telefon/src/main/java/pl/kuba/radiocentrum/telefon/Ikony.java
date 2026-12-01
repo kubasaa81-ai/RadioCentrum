@@ -1,0 +1,210 @@
+package pl.kuba.radiocentrum.telefon;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.os.Build;
+import android.view.Display;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * Rozpoznawanie ikonki w pływającym okienku Yanosika (Yanosik nie opisuje jej tekstem).
+ * Robi zrzut ekranu, wycina ikonkę i porównuje z ikonkami, którym nadałeś nazwę
+ * („🎓 Ikony Yanosika”). Nieznana ikonka – zgadujemy po kolorze i zapisujemy do nauczenia.
+ */
+final class Ikony {
+    private Ikony() {
+    }
+
+    interface Cb {
+        void on(String kind, String text, String how);
+    }
+
+    /** Nazwy do wyboru: [nazwa, rodzaj dla radia, tekst dla radia]. */
+    static final String[][] LABELS = {
+            {"🚓 Kontrola policji / suszarka", "police", "kontrola"},
+            {"🚔 Nieoznakowany radiowóz", "police", "nieoznakowany"},
+            {"👮 Patrol policji", "police", "patrol"},
+            {"📷 Fotoradar", "cam", "fotoradar"},
+            {"📏 Odcinkowy pomiar", "cam", "odcinkowy"},
+            {"💥 Wypadek / kolizja", "danger", "wypadek"},
+            {"🚧 Roboty drogowe", "danger", "roboty"},
+            {"🚗 Korek", "danger", "korek"},
+            {"🚙 Pojazd na poboczu", "danger", "pobocze"},
+            {"🦌 Zwierzę na drodze", "danger", "zwierzę"},
+            {"⚠ Przeszkoda / zagrożenie", "danger", "przeszkoda"},
+            {"❓ Inne", "danger", ""},
+    };
+
+    static File dir(Context c) {
+        File d = new File(c.getFilesDir(), "ikony");
+        d.mkdirs();
+        return d;
+    }
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("yan_icons", Context.MODE_PRIVATE);
+    }
+
+    static File[] files(Context c) {
+        File[] f = dir(c).listFiles((d, n) -> n.endsWith(".png"));
+        if (f == null) return new File[0];
+        Arrays.sort(f, (a, b) -> b.getName().compareTo(a.getName())); // najnowsze najpierw
+        return f;
+    }
+
+    static int labelIndex(Context c, File f) {
+        return prefs(c).getInt(f.getName(), -1);
+    }
+
+    static void setLabel(Context c, File f, int idx) {
+        if (idx < 0) prefs(c).edit().remove(f.getName()).apply();
+        else prefs(c).edit().putInt(f.getName(), idx).apply();
+    }
+
+    static void delete(Context c, File f) {
+        prefs(c).edit().remove(f.getName()).apply();
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+    /** Zrzut ekranu → ikonka z okienka (wb = granice okienka Yanosika na ekranie) → rodzaj ostrzeżenia. */
+    static void classify(final YanOkno s, final Rect wb, final Cb cb) {
+        if (Build.VERSION.SDK_INT < 30 || wb == null || wb.width() < 20) {
+            cb.on("danger", "", "brak zrzutu");
+            return;
+        }
+        try {
+            s.takeScreenshot(Display.DEFAULT_DISPLAY, s.getMainExecutor(),
+                    new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
+                        @Override
+                        public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult r) {
+                            String[] res = {"danger", "", "błąd"};
+                            try {
+                                Bitmap hw = Bitmap.wrapHardwareBuffer(r.getHardwareBuffer(), r.getColorSpace());
+                                Bitmap full = hw == null ? null : hw.copy(Bitmap.Config.ARGB_8888, false);
+                                r.getHardwareBuffer().close();
+                                if (full != null) res = analyze(s, full, wb);
+                            } catch (Throwable e) {
+                                res[2] = "błąd zrzutu: " + e.getMessage();
+                            }
+                            cb.on(res[0], res[1], res[2]);
+                        }
+
+                        @Override
+                        public void onFailure(int code) {
+                            cb.on("danger", "", "zrzut nieudany (" + code + ")");
+                        }
+                    });
+        } catch (Throwable e) {
+            cb.on("danger", "", "zrzut niedostępny: " + e.getMessage());
+        }
+    }
+
+    /** Wytnij ikonkę, porównaj z nauczonymi, w razie czego zgadnij po kolorze. [kind, text, opis] */
+    private static String[] analyze(Context c, Bitmap full, Rect wb) {
+        int w = wb.width();
+        int cx = wb.centerX();
+        int cy = wb.top + Math.round(w * 0.54f);
+        int half = Math.round(w * 0.40f);
+        Rect cr = new Rect(cx - half, cy - half, cx + half, cy + half);
+        if (!cr.intersect(0, 0, full.getWidth(), full.getHeight()) || cr.width() < 10 || cr.height() < 10) {
+            return new String[]{"danger", "", "ikonka poza ekranem"};
+        }
+        Bitmap icon = Bitmap.createScaledBitmap(Bitmap.createBitmap(full, cr.left, cr.top, cr.width(), cr.height()),
+                64, 64, true);
+        int hue = hue(icon);
+        String col = colorName(hue);
+
+        // 1) porównanie z nauczonymi ikonkami
+        File best = null;
+        double bestD = 1e9, nearAny = 1e9;
+        for (File f : files(c)) {
+            Bitmap b = BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (b == null) continue;
+            double d = diff(icon, b);
+            if (d < nearAny) nearAny = d;
+            if (labelIndex(c, f) >= 0 && d < bestD) {
+                bestD = d;
+                best = f;
+            }
+        }
+        // zapisz nową (jeszcze niewidzianą) ikonkę do nauczenia
+        if (nearAny > 18) save(c, icon, col);
+
+        if (best != null && bestD < 22) {
+            String[] l = LABELS[labelIndex(c, best)];
+            return new String[]{l[1], l[2], "rozpoznana: " + l[0] + String.format(Locale.US, " (różnica %.0f)", bestD)};
+        }
+        // 2) kolor: niebieska = policja, czerwona = zdarzenie
+        if ("niebieska".equals(col)) return new String[]{"police", "kontrola", "nieznana ikonka, kolor " + col + " → policja"};
+        return new String[]{"danger", "", "nieznana ikonka, kolor " + col};
+    }
+
+    private static void save(Context c, Bitmap icon, String col) {
+        try {
+            File[] all = files(c);
+            // nie zbieraj w nieskończoność nienazwanych
+            int unl = 0;
+            for (File f : all) if (labelIndex(c, f) < 0 && ++unl > 25) delete(c, f);
+            String n = "ikona-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + "-" + col + ".png";
+            try (FileOutputStream o = new FileOutputStream(new File(dir(c), n))) {
+                icon.compress(Bitmap.CompressFormat.PNG, 100, o);
+            }
+            Yanosik.add("Nowa ikonka zapisana do nauczenia (" + col + ") – nazwij ją w „🎓 Ikony Yanosika”");
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Średnia różnica kolorów (0–255) po zmniejszeniu do 24×24. */
+    private static double diff(Bitmap a, Bitmap b) {
+        Bitmap x = Bitmap.createScaledBitmap(a, 24, 24, true), y = Bitmap.createScaledBitmap(b, 24, 24, true);
+        long sum = 0;
+        for (int i = 0; i < 24; i++)
+            for (int j = 0; j < 24; j++) {
+                int p = x.getPixel(i, j), q = y.getPixel(i, j);
+                sum += Math.abs(Color.red(p) - Color.red(q)) + Math.abs(Color.green(p) - Color.green(q))
+                        + Math.abs(Color.blue(p) - Color.blue(q));
+            }
+        return sum / (24.0 * 24 * 3);
+    }
+
+    /** Dominujący odcień nasyconych pikseli w środku ikonki (−1 = brak koloru). */
+    private static int hue(Bitmap b) {
+        int[] bins = new int[12];
+        float[] hsv = new float[3];
+        int n = b.getWidth(), cnt = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) {
+                float dx = i - n / 2f, dy = j - n / 2f;
+                if (dx * dx + dy * dy > (n * 0.4f) * (n * 0.4f)) continue;
+                Color.colorToHSV(b.getPixel(i, j), hsv);
+                if (hsv[1] < 0.4f || hsv[2] < 0.3f) continue;
+                bins[(int) (hsv[0] / 30) % 12]++;
+                cnt++;
+            }
+        if (cnt < 20) return -1;
+        int bi = 0;
+        for (int i = 1; i < 12; i++) if (bins[i] > bins[bi]) bi = i;
+        return bi * 30 + 15;
+    }
+
+    static String colorName(int h) {
+        if (h < 0) return "szara";
+        if (h < 20 || h >= 330) return "czerwona";
+        if (h < 50) return "pomarańczowa";
+        if (h < 75) return "żółta";
+        if (h < 170) return "zielona";
+        if (h < 260) return "niebieska";
+        return "fioletowa";
+    }
+}

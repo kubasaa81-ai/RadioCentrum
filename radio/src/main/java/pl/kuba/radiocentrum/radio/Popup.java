@@ -279,7 +279,9 @@ final class Popup {
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             }
             if (distM > 0) {
-                TextView d = Ui.text(app, "za " + distM + " m", 22, Ui.WHITE, true);
+                TextView d = Ui.text(app, distM >= 1000
+                        ? String.format(java.util.Locale.ROOT, "za %.1f km", distM / 1000.0).replace('.', ',')
+                        : "za " + distM + " m", 26, Ui.WHITE, true);
                 d.setGravity(Gravity.CENTER);
                 card.addView(d, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));

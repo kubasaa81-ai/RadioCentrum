@@ -27,6 +27,7 @@ public class YanOkno extends AccessibilityService {
     private String activeKind = null;   // aktualnie pokazywane ostrzeżenie (null = brak)
     private long goneSince;
     private boolean askActive;
+    private android.graphics.Rect overlay;
 
     /** Odpowiedź z radia: „kliknij” w okienku Yanosika przycisk potwierdź / odrzuć. */
     String click(boolean yes) {
@@ -148,7 +149,12 @@ public class YanOkno extends AccessibilityService {
                 CharSequence pk = r.getPackageName();
                 if (pk != null && Yanosik.isYanosik(this, pk.toString())) {
                     found = true;
+                    int before = texts.size();
                     walk(r, texts, hay, 0, new int[]{0});
+                    if (texts.subList(before, texts.size()).contains("km/h")) {
+                        overlay = new android.graphics.Rect();
+                        w.getBoundsInScreen(overlay);
+                    }
                 }
                 r.recycle();
             }
@@ -198,27 +204,34 @@ public class YanOkno extends AccessibilityService {
             return;
         }
         goneSince = 0;
-        String all = (ids + " " + dump).toLowerCase(Locale.ROOT);
-        String kind, title;
-        if (all.matches("(?s).*(polic|patrol|kontrol|suszark|radiow|nieoznak|police|speed_?trap).*")) {
-            kind = "police";
-            title = "Kontrola policji";
-        } else if (all.matches("(?s).*(radar|fotorad|odcink|camera|speedcam|cam_|_cam|section).*")) {
-            kind = "cam";
-            title = "Fotoradar";
-        } else {
-            kind = "danger";
-            title = "Ostrzeżenie Yanosika";
-        }
-        if (kind.equals(activeKind)) return; // to samo ostrzeżenie – już wysłane
-        activeKind = kind;
-        if (Yanosik.recentAlert(kind, 30000)) return; // przyszło już z powiadomienia
-        JSONObject a = J.obj("t", "alert", "kind", kind, "title", title, "text", "za " + dist);
-        PhoneService ps = PhoneService.instance;
-        if (ps != null && ps.isConnected()) {
-            ps.sendRaw(a);
-            Yanosik.markAlert(kind);
-            Yanosik.add("➡ na radio: " + title + " za " + dist);
+        if (activeKind != null) return; // to ostrzeżenie już obsłużone
+        activeKind = "?";
+        final String d = dist;
+        final int distM = meters(dist);
+        Ikony.classify(this, overlay, (kind, text, how) -> {
+            if (activeKind == null) return; // zdążyło zniknąć
+            activeKind = kind;
+            Yanosik.add("Ikonka: " + how);
+            if (Yanosik.recentAlert(kind, 30000)) return; // przyszło już z powiadomienia
+            String title = "police".equals(kind) ? "Kontrola policji" : "cam".equals(kind) ? "Fotoradar" : "Ostrzeżenie Yanosika";
+            JSONObject a = J.obj("t", "alert", "kind", kind, "title", title, "text", text, "distM", distM);
+            PhoneService ps = PhoneService.instance;
+            if (ps != null && ps.isConnected()) {
+                ps.sendRaw(a);
+                Yanosik.markAlert(kind);
+                Yanosik.add("➡ na radio: " + title + (text.isEmpty() ? "" : " (" + text + ")") + " za " + d);
+            }
+        });
+    }
+
+    /** „2,2 km” → 2200, „400 m” → 400. */
+    private static int meters(String d) {
+        try {
+            String[] p = d.trim().split("\\s+");
+            double v = Double.parseDouble(p[0].replace(',', '.'));
+            return (int) Math.round(p.length > 1 && p[1].equalsIgnoreCase("km") ? v * 1000 : v);
+        } catch (Exception e) {
+            return -1;
         }
     }
 

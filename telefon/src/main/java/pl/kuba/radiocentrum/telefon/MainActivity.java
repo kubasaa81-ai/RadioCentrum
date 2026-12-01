@@ -121,6 +121,7 @@ public class MainActivity extends Activity {
         col.addView(yanButton, lp(10));
         updateYanButton();
         col.addView(button("👁 Podgląd Yanosika (powiadomienia i okienko)", 0xFF5E35B1, v -> yanLog()), lp(10));
+        col.addView(button("🎓 Ikony Yanosika – naucz rozpoznawania", 0xFF00897B, v -> teachIcons()), lp(10));
         col.addView(button("🏁 Test: „Koniec jazdy” (procedura Samsunga)", 0xFFC62828,
                 v -> toast(Yanosik.koniec(this))), lp(10));
         col.addView(button("🛑 Test: wyłącz Yanosika teraz", 0xFF6A1B9A, v -> {
@@ -526,6 +527,60 @@ public class MainActivity extends Activity {
                     if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Yanosik", Yanosik.logText()));
                     toast("Skopiowano – możesz wkleić w czacie");
                 })
+                .show();
+    }
+
+    /** Lista ikonek złapanych z okienka Yanosika – nadaj każdej nazwę, wtedy radio pokaże co to jest. */
+    private void teachIcons() {
+        java.io.File[] fs = Ikony.files(this);
+        if (fs.length == 0) {
+            toast("Brak ikonek – pojawią się po pierwszych ostrzeżeniach Yanosika w trasie");
+            return;
+        }
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        int p = dp(12);
+        list.setPadding(p, p, p, p);
+        TextView hint = text("Stuknij ikonkę i wybierz, co oznacza. Wystarczy raz – potem radio będzie ją rozpoznawać.",
+                15, 0xFFB0BEC5, false);
+        list.addView(hint);
+        final AlertDialog[] dlg = {null};
+        for (final java.io.File f : fs) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(8), 0, dp(8));
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath()));
+            row.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(64)));
+            int li = Ikony.labelIndex(this, f);
+            String nm = f.getName().replace("ikona-", "").replace(".png", "");
+            TextView t = text((li >= 0 ? Ikony.LABELS[li][0] : "❔ bez nazwy – stuknij") + "\n" + nm, 16,
+                    li >= 0 ? 0xFF81C784 : 0xFFFFD54F, li < 0);
+            t.setPadding(dp(12), 0, 0, 0);
+            row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            row.setOnClickListener(v -> {
+                String[] names = new String[Ikony.LABELS.length + 1];
+                for (int i = 0; i < Ikony.LABELS.length; i++) names[i] = Ikony.LABELS[i][0];
+                names[Ikony.LABELS.length] = "🗑 Usuń tę ikonkę";
+                new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                        .setTitle("Co oznacza ta ikonka?")
+                        .setItems(names, (d, w) -> {
+                            if (w == Ikony.LABELS.length) Ikony.delete(this, f);
+                            else Ikony.setLabel(this, f, w);
+                            if (dlg[0] != null) dlg[0].dismiss();
+                            teachIcons();
+                        })
+                        .show();
+            });
+            list.addView(row);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(list);
+        dlg[0] = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("🎓 Ikony Yanosika")
+                .setView(sv)
+                .setPositiveButton("Gotowe", null)
                 .show();
     }
 

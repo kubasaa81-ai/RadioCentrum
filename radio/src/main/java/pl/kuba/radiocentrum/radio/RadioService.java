@@ -431,7 +431,7 @@ public class RadioService extends Service implements Link.Handler {
         String kind = m.optString("kind");
         String title = m.optString("title");
         String text = m.optString("text");
-        Popup.showAlert(this, kind, title + " " + text, -1);
+        Popup.showAlert(this, kind, title + " " + text, m.optInt("distM", -1));
     }
 
     private void handle(JSONObject m) {
