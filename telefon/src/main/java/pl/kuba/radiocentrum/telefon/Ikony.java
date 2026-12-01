@@ -167,6 +167,8 @@ final class Ikony {
     /** Wytnij ikonkę, porównaj ze wzorami i nauczonymi, w razie czego zgadnij po kolorze. [kind, text, opis] */
     private static String[] analyze(Context c, Bitmap full, Rect wb) {
         int[] ci = circle(full, wb);
+        String geo = "okno " + wb.left + "," + wb.top + " " + wb.width() + "×" + wb.height()
+                + (ci == null ? ", kółka nie znalazłem" : ", kółko " + ci[0] + "," + ci[1] + " ⌀" + ci[2]);
         int cx, cy, side;
         if (ci != null) {
             cx = ci[0];
@@ -216,14 +218,15 @@ final class Ikony {
 
         if (best != null && bestD < 22 && bestD <= refD) {
             String[] l = LABELS[labelIndex(c, best)];
-            return new String[]{l[1], l[2], "nauczona: " + l[0] + String.format(Locale.US, " (różnica %.0f)", bestD)};
+            return new String[]{l[1], l[2], "nauczona: " + l[0] + String.format(Locale.US, " (różnica %.0f)", bestD) + " · " + geo};
         }
         if (bestRef != null && refD < 15) {
             return new String[]{(String) bestRef[0], (String) bestRef[1],
-                    "wzór: " + bestRef[2] + String.format(Locale.US, " (różnica %.0f)", refD)};
+                    "wzór: " + bestRef[2] + String.format(Locale.US, " (różnica %.0f)", refD) + " · " + geo};
         }
         // 3) kolory jak w menu zgłoszeń Yanosika
-        String how = "kolor " + col;
+        String how = "kolor " + col + (bestRef == null ? "" : String.format(Locale.US,
+                " (najbliższy wzór %s, różnica %.0f)", bestRef[2], refD)) + " · " + geo + ";";
         switch (col) {
             case "niebieska":
                 return new String[]{"police", "kontrola", how + " → kontrola"};

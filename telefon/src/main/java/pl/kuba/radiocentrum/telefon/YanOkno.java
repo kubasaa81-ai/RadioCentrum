@@ -27,6 +27,8 @@ public class YanOkno extends AccessibilityService {
     private String activeKind = null;   // aktualnie pokazywane ostrzeżenie (null = brak)
     private long goneSince;
     private boolean askActive;
+    private int lastDistM = -1;
+    private long lastDistAt;
     private android.graphics.Rect overlay;
 
     /** Odpowiedź z radia: „kliknij” w okienku Yanosika przycisk potwierdź / odrzuć. */
@@ -204,10 +206,22 @@ public class YanOkno extends AccessibilityService {
             return;
         }
         goneSince = 0;
-        if (activeKind != null) return; // to ostrzeżenie już obsłużone
-        activeKind = "?";
         final String d = dist;
         final int distM = meters(dist);
+        long now = System.currentTimeMillis();
+        if (activeKind != null) {
+            // nowe ostrzeżenie bez przerwy? – odległość skoczyła bardziej, niż dało się przejechać
+            double dt = Math.max(1, (now - lastDistAt) / 1000.0);
+            boolean jump = lastDistM > 0 && distM > 0
+                    && (distM > lastDistM + 200 || lastDistM - distM > 250 + dt * 45);
+            lastDistM = distM;
+            lastDistAt = now;
+            if (!jump) return; // to samo ostrzeżenie – już obsłużone
+            Yanosik.add("Nowe ostrzeżenie w okienku (odległość zmieniła się skokiem)");
+        }
+        lastDistM = distM;
+        lastDistAt = now;
+        activeKind = "?";
         Ikony.classify(this, overlay, (kind, text, how) -> {
             if (activeKind == null) return; // zdążyło zniknąć
             activeKind = kind;
@@ -243,6 +257,7 @@ public class YanOkno extends AccessibilityService {
         else if (now - goneSince > 3000) {
             activeKind = null;
             goneSince = 0;
+            lastDistM = -1;
         }
     }
 

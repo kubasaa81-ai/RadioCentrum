@@ -226,7 +226,8 @@ final class Yanosik {
 
     /** Czy niedawno poszło już takie ostrzeżenie (z powiadomienia) – żeby okienko go nie dublowało. */
     static boolean recentAlert(String kind, long ms) {
-        return lastAlert.startsWith(kind + "|") && System.currentTimeMillis() - lastAlertAt < ms;
+        return lastAlert.startsWith(kind + "|") && !lastAlert.endsWith("|okienko|")
+                && System.currentTimeMillis() - lastAlertAt < ms;
     }
 
     /** Okienko wysłało ostrzeżenie – powiadomienie z tym samym rodzajem nie powtórzy go od razu. */
