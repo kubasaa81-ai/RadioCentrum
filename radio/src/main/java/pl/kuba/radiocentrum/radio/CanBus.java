@@ -42,6 +42,7 @@ final class CanBus {
             if (System.currentTimeMillis() - at > 300) request(); // obroty na bieżąco (ok. 2–3 razy na sekundę)
             // stany (ręczny, pasy, spryskiwacze) – po aktualizacji modułu przychodzą tylko na prośbę
             if (++pollN % 5 == 0) ask(0x41, 0x01);
+            if (driverBelt == null && pollN % 10 == 3) ask(0x7D, 0x06); // stan pasa kierowcy, gdy jeszcze nieznany
             h.postDelayed(this, rpm > 0 ? 400 : 2000); // przy pracującym silniku częściej – do podpowiedzi biegu
         }
     };
@@ -349,7 +350,7 @@ final class CanBus {
 
     /** Pasażer bez pasa: świeci lampka pasów, a pas kierowcy jest zapięty → to pas pasażera. */
     static boolean passengerUnbelted() {
-        return Boolean.TRUE.equals(beltOff) && Boolean.TRUE.equals(driverBelt);
+        return Boolean.TRUE.equals(beltOff) && !Boolean.FALSE.equals(driverBelt);
     }
 
     /** Jazda (≥ 10 km/h przez 5 s) z odpiętym pasem PASAŻERA → znak „Pasażer: zapnij pas”, powtarzany co minutę. */
@@ -364,7 +365,7 @@ final class CanBus {
         if (beltSince == 0) beltSince = now;
         if (now - beltSince >= 5000 && now - beltWarnAt > 60000 && app != null) {
             beltWarnAt = now;
-            Popup.showAlert(app, "belt", "", -1);
+            Popup.showAlert(app, "belt", driverBelt == null ? "?" : "", -1); // „?” = nie wiem, czyj pas
         }
     }
 
@@ -429,6 +430,9 @@ final class CanBus {
             // sprawdzone w aucie: bit 0x80 = 1 → lampka pasów: ktoś na ZAJĘTYM przednim fotelu ma odpięty pas
             // (bity 0x01 / 0x02 = otwarte drzwi kierowcy / pasażera – na razie tylko w podglądzie)
             beltOff = (f[4] & 0x80) != 0;
+            // lampka zgaszona przy pracującym silniku = wszyscy z przodu zapięci, więc kierowca też
+            // (ramka o pasie kierowcy przychodzi tylko przy zmianie – po starcie radia mogło jej nie być)
+            if (!beltOff && rpm > 300) driverBelt = true;
             h.post(CanBus::checkHandbrake);
             return;
         }
