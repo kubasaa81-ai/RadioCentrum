@@ -34,6 +34,7 @@ final class Ikony {
             {"🚓 Kontrola policji / suszarka", "police", "kontrola"},
             {"🚔 Nieoznakowany radiowóz", "police", "nieoznakowany"},
             {"👮 Patrol policji", "police", "patrol"},
+            {"🔍 Inspekcja (ITD)", "police", "inspekcja"},
             {"📷 Fotoradar", "cam", "fotoradar"},
             {"📏 Odcinkowy pomiar", "cam", "odcinkowy"},
             {"💥 Wypadek / kolizja", "danger", "wypadek"},
@@ -123,7 +124,7 @@ final class Ikony {
         Bitmap icon = Bitmap.createScaledBitmap(Bitmap.createBitmap(full, cr.left, cr.top, cr.width(), cr.height()),
                 64, 64, true);
         int hue = hue(icon);
-        String col = colorName(hue);
+        String col = hue < 0 ? (lightGrey(icon) ? "szara" : "brak") : colorName(hue);
 
         // 1) porównanie z nauczonymi ikonkami
         File best = null;
@@ -145,9 +146,22 @@ final class Ikony {
             String[] l = LABELS[labelIndex(c, best)];
             return new String[]{l[1], l[2], "rozpoznana: " + l[0] + String.format(Locale.US, " (różnica %.0f)", bestD)};
         }
-        // 2) kolor: niebieska = policja, czerwona = zdarzenie
-        if ("niebieska".equals(col)) return new String[]{"police", "kontrola", "nieznana ikonka, kolor " + col + " → policja"};
-        return new String[]{"danger", "", "nieznana ikonka, kolor " + col};
+        // 2) kolory jak w menu zgłoszeń Yanosika
+        String how = "kolor " + col;
+        switch (col) {
+            case "niebieska":
+                return new String[]{"police", "kontrola", how + " → kontrola"};
+            case "szara":
+                return new String[]{"police", "nieoznakowany", how + " → nieoznakowani"};
+            case "żółta":
+                return new String[]{"cam", "fotoradar", how + " → fotoradar"};
+            case "zielona":
+                return new String[]{"police", "inspekcja", how + " → inspekcja"};
+            case "czerwona":
+                return new String[]{"danger", "zagrożenie", how + " → zagrożenie"};
+            default:
+                return new String[]{"danger", "", how + " → nieznane"};
+        }
     }
 
     private static void save(Context c, Bitmap icon, String col) {
@@ -180,7 +194,7 @@ final class Ikony {
 
     /** Dominujący odcień nasyconych pikseli w środku ikonki (−1 = brak koloru). */
     private static int hue(Bitmap b) {
-        int[] bins = new int[12];
+        int[] bins = new int[36];
         float[] hsv = new float[3];
         int n = b.getWidth(), cnt = 0;
         for (int i = 0; i < n; i++)
@@ -189,19 +203,34 @@ final class Ikony {
                 if (dx * dx + dy * dy > (n * 0.4f) * (n * 0.4f)) continue;
                 Color.colorToHSV(b.getPixel(i, j), hsv);
                 if (hsv[1] < 0.4f || hsv[2] < 0.3f) continue;
-                bins[(int) (hsv[0] / 30) % 12]++;
+                bins[(int) (hsv[0] / 10) % 36]++;
                 cnt++;
             }
         if (cnt < 20) return -1;
         int bi = 0;
-        for (int i = 1; i < 12; i++) if (bins[i] > bins[bi]) bi = i;
-        return bi * 30 + 15;
+        for (int i = 1; i < 36; i++) if (bins[i] > bins[bi]) bi = i;
+        return bi * 10 + 5;
+    }
+
+    /** Jasnoszare kółko (ikonka „Nieoznakowani”). */
+    private static boolean lightGrey(Bitmap b) {
+        float[] hsv = new float[3];
+        int n = b.getWidth(), grey = 0, all = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) {
+                float dx = i - n / 2f, dy = j - n / 2f;
+                if (dx * dx + dy * dy > (n * 0.4f) * (n * 0.4f)) continue;
+                all++;
+                Color.colorToHSV(b.getPixel(i, j), hsv);
+                if (hsv[1] < 0.15f && hsv[2] > 0.7f) grey++;
+            }
+        return all > 0 && grey * 100 / all > 30;
     }
 
     static String colorName(int h) {
-        if (h < 0) return "szara";
-        if (h < 20 || h >= 330) return "czerwona";
-        if (h < 50) return "pomarańczowa";
+        if (h < 0) return "brak";
+        if (h < 25 || h >= 330) return "czerwona";
+        if (h < 40) return "pomarańczowa";
         if (h < 75) return "żółta";
         if (h < 170) return "zielona";
         if (h < 260) return "niebieska";

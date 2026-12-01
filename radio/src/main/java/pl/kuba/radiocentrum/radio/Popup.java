@@ -213,8 +213,9 @@ final class Popup {
                 label = "ZACIĄGNIĘTY RĘCZNY!";
                 accent = Ui.RED;
             } else if ("police".equals(kind)) {
-                icon = "🚓";
-                label = low.matches(".*(nieoznakow).*") ? "NIEOZNAKOWANA POLICJA"
+                icon = low.contains("inspekc") ? "🔍" : "🚓";
+                label = low.matches(".*(inspekc).*") ? "INSPEKCJA ITD"
+                        : low.matches(".*(nieoznakow).*") ? "NIEOZNAKOWANA POLICJA"
                         : low.matches(".*(patrol|radiowóz|radiowoz).*") && !low.contains("kontrol") ? "PATROL POLICJI"
                         : "KONTROLA POLICJI";
                 accent = Ui.BLUE;
