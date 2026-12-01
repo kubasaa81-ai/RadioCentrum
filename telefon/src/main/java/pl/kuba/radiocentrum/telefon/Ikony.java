@@ -111,12 +111,74 @@ final class Ikony {
         }
     }
 
-    /** Wytnij ikonkę, porównaj z nauczonymi, w razie czego zgadnij po kolorze. [kind, text, opis] */
-    private static String[] analyze(Context c, Bitmap full, Rect wb) {
+    /** Wbudowane wzory ikonek Yanosika (assets/ikony/rodzaj__tekst__nazwa.png), zmniejszone do 24×24. */
+    private static java.util.List<Object[]> refs;
+
+    private static synchronized java.util.List<Object[]> refs(Context c) {
+        if (refs != null) return refs;
+        refs = new java.util.ArrayList<>();
+        try {
+            String[] names = c.getAssets().list("ikony");
+            if (names != null) for (String n : names) {
+                if (!n.endsWith(".png")) continue;
+                String[] p = n.substring(0, n.length() - 4).split("__");
+                if (p.length < 3) continue;
+                try (java.io.InputStream in = c.getAssets().open("ikony/" + n)) {
+                    Bitmap b = BitmapFactory.decodeStream(in);
+                    if (b != null) refs.add(new Object[]{p[0], p[1].replace('_', ' '), p[2],
+                            Bitmap.createScaledBitmap(b, 24, 24, true)});
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return refs;
+    }
+
+    /**
+     * Znajdź kółko ikonki w okienku: obszar odróżniający się od tła panelu, poniżej czerwonego łuku
+     * i powyżej odległości. Zwraca [środekX, środekY, średnica] albo null.
+     */
+    private static int[] circle(Bitmap full, Rect wb) {
         int w = wb.width();
-        int cx = wb.centerX();
-        int cy = wb.top + Math.round(w * 0.54f);
-        int half = Math.round(w * 0.40f);
+        int bx = clamp(wb.left + Math.round(w * 0.07f), full.getWidth()), by = clamp(wb.top + Math.round(w * 0.6f), full.getHeight());
+        int bg = full.getPixel(bx, by);
+        int x0 = clamp(wb.left + Math.round(w * 0.05f), full.getWidth()), x1 = clamp(wb.right - Math.round(w * 0.05f), full.getWidth());
+        int y0 = clamp(wb.top + Math.round(w * 0.18f), full.getHeight()), y1 = clamp(wb.top + Math.round(w * 1.05f), full.getHeight());
+        int minX = Integer.MAX_VALUE, maxX = -1, maxY = -1;
+        for (int y = y0; y < y1; y += 1)
+            for (int x = x0; x < x1; x += 1) {
+                int p = full.getPixel(x, y);
+                int d = Math.abs(Color.red(p) - Color.red(bg)) + Math.abs(Color.green(p) - Color.green(bg))
+                        + Math.abs(Color.blue(p) - Color.blue(bg));
+                if (d < 90) continue;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+        int diam = maxX - minX;
+        if (maxX < 0 || diam < w * 0.4f) return null;
+        return new int[]{(minX + maxX) / 2, maxY - diam / 2, diam};
+    }
+
+    private static int clamp(int v, int max) {
+        return Math.max(0, Math.min(max - 1, v));
+    }
+
+    /** Wytnij ikonkę, porównaj ze wzorami i nauczonymi, w razie czego zgadnij po kolorze. [kind, text, opis] */
+    private static String[] analyze(Context c, Bitmap full, Rect wb) {
+        int[] ci = circle(full, wb);
+        int cx, cy, side;
+        if (ci != null) {
+            cx = ci[0];
+            cy = ci[1];
+            side = Math.round(ci[2] * 1.11f);
+        } else { // nie znalazłem kółka – stały układ okienka
+            int w = wb.width();
+            cx = wb.centerX();
+            cy = wb.top + Math.round(w * 0.51f);
+            side = Math.round(w * 0.80f);
+        }
+        int half = side / 2;
         Rect cr = new Rect(cx - half, cy - half, cx + half, cy + half);
         if (!cr.intersect(0, 0, full.getWidth(), full.getHeight()) || cr.width() < 10 || cr.height() < 10) {
             return new String[]{"danger", "", "ikonka poza ekranem"};
@@ -126,7 +188,7 @@ final class Ikony {
         int hue = hue(icon);
         String col = hue < 0 ? (lightGrey(icon) ? "szara" : "brak") : colorName(hue);
 
-        // 1) porównanie z nauczonymi ikonkami
+        // 1) Twoje nauczone ikonki (mają pierwszeństwo)
         File best = null;
         double bestD = 1e9, nearAny = 1e9;
         for (File f : files(c)) {
@@ -139,14 +201,28 @@ final class Ikony {
                 best = f;
             }
         }
-        // zapisz nową (jeszcze niewidzianą) ikonkę do nauczenia
-        if (nearAny > 18) save(c, icon, col);
-
-        if (best != null && bestD < 22) {
-            String[] l = LABELS[labelIndex(c, best)];
-            return new String[]{l[1], l[2], "rozpoznana: " + l[0] + String.format(Locale.US, " (różnica %.0f)", bestD)};
+        // 2) wbudowane wzory z menu zgłoszeń Yanosika
+        Object[] bestRef = null;
+        double refD = 1e9;
+        for (Object[] r : refs(c)) {
+            double d = diff(icon, (Bitmap) r[3]);
+            if (d < refD) {
+                refD = d;
+                bestRef = r;
+            }
         }
-        // 2) kolory jak w menu zgłoszeń Yanosika
+        // nieznaną ikonkę zapisz do nauczenia
+        if (nearAny > 18 && refD > 15) save(c, icon, col);
+
+        if (best != null && bestD < 22 && bestD <= refD) {
+            String[] l = LABELS[labelIndex(c, best)];
+            return new String[]{l[1], l[2], "nauczona: " + l[0] + String.format(Locale.US, " (różnica %.0f)", bestD)};
+        }
+        if (bestRef != null && refD < 15) {
+            return new String[]{(String) bestRef[0], (String) bestRef[1],
+                    "wzór: " + bestRef[2] + String.format(Locale.US, " (różnica %.0f)", refD)};
+        }
+        // 3) kolory jak w menu zgłoszeń Yanosika
         String how = "kolor " + col;
         switch (col) {
             case "niebieska":
@@ -159,6 +235,10 @@ final class Ikony {
                 return new String[]{"police", "inspekcja", how + " → inspekcja"};
             case "czerwona":
                 return new String[]{"danger", "zagrożenie", how + " → zagrożenie"};
+            case "bursztynowa":
+                return new String[]{"danger", "utrudnienie", how + " → korek / roboty / zwierzyna"};
+            case "pomarańczowa":
+                return new String[]{"danger", "zatrzymany pojazd", how + " → zatrzymany pojazd / utrudnienie"};
             default:
                 return new String[]{"danger", "", how + " → nieznane"};
         }
@@ -181,7 +261,8 @@ final class Ikony {
 
     /** Średnia różnica kolorów (0–255) po zmniejszeniu do 24×24. */
     private static double diff(Bitmap a, Bitmap b) {
-        Bitmap x = Bitmap.createScaledBitmap(a, 24, 24, true), y = Bitmap.createScaledBitmap(b, 24, 24, true);
+        Bitmap x = a.getWidth() == 24 ? a : Bitmap.createScaledBitmap(a, 24, 24, true);
+        Bitmap y = b.getWidth() == 24 ? b : Bitmap.createScaledBitmap(b, 24, 24, true);
         long sum = 0;
         for (int i = 0; i < 24; i++)
             for (int j = 0; j < 24; j++) {
@@ -229,8 +310,9 @@ final class Ikony {
 
     static String colorName(int h) {
         if (h < 0) return "brak";
-        if (h < 25 || h >= 330) return "czerwona";
+        if (h < 20 || h >= 330) return "czerwona";
         if (h < 40) return "pomarańczowa";
+        if (h < 50) return "bursztynowa";
         if (h < 75) return "żółta";
         if (h < 170) return "zielona";
         if (h < 260) return "niebieska";
