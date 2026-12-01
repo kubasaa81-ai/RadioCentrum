@@ -53,11 +53,11 @@ final class Prefs {
     }
 
     static boolean camAlerts(Context c) {
-        return c.getSharedPreferences("rc", Context.MODE_PRIVATE).getBoolean("camAlerts", true);
+        return c.getSharedPreferences("rc", Context.MODE_PRIVATE).getBoolean("camAlerts2", false) /* domyślnie wyłączone – ostrzega Yanosik */;
     }
 
     static void setCamAlerts(Context c, boolean v) {
-        c.getSharedPreferences("rc", Context.MODE_PRIVATE).edit().putBoolean("camAlerts", v).apply();
+        c.getSharedPreferences("rc", Context.MODE_PRIVATE).edit().putBoolean("camAlerts2", v).apply();
     }
 
     static boolean aaAuto(Context c) {

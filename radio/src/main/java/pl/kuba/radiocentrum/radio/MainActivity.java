@@ -2108,7 +2108,7 @@ public class MainActivity extends Activity {
     }
 
     private String camLabel() {
-        return "📷 Ostrzeżenia o fotoradarach: " + (Prefs.camAlerts(this) ? "WŁĄCZONE" : "wyłączone");
+        return "📷 Fotoradary z bazy radia: " + (Prefs.camAlerts(this) ? "WŁĄCZONE" : "wyłączone (tylko Yanosik)");
     }
 
     private String autoLabel() {
