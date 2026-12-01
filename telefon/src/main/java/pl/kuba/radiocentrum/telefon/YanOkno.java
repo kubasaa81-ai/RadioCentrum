@@ -26,6 +26,56 @@ public class YanOkno extends AccessibilityService {
     private String lastDump = "";
     private String activeKind = null;   // aktualnie pokazywane ostrzeżenie (null = brak)
     private long goneSince;
+    private boolean askActive;
+
+    /** Odpowiedź z radia: „kliknij” w okienku Yanosika przycisk potwierdź / odrzuć. */
+    String click(boolean yes) {
+        List<AccessibilityWindowInfo> ws;
+        try {
+            ws = getWindows();
+        } catch (Exception e) {
+            return "brak dostępu do okien";
+        }
+        if (ws == null) return "brak okien";
+        String res = null;
+        for (AccessibilityWindowInfo w : ws) {
+            AccessibilityNodeInfo r = null;
+            try {
+                r = w.getRoot();
+            } catch (Exception ignored) {
+            }
+            if (r == null) continue;
+            CharSequence pk = r.getPackageName();
+            if (res == null && pk != null && Yanosik.isYanosik(this, pk.toString())) {
+                AccessibilityNodeInfo b = find(r, yes ? 1 : -1, 0);
+                if (b != null) {
+                    boolean ok = b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    res = (ok ? "kliknięto „" : "nie udało się kliknąć „") + label(b) + "”";
+                    b.recycle();
+                }
+            }
+            r.recycle();
+        }
+        if (res != null) askActive = false;
+        return res == null ? "nie znalazłem przycisku w okienku Yanosika" : res;
+    }
+
+    private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, int want, int depth) {
+        if (n == null || depth > 30) return null;
+        if (n.isClickable() && vote(label(n)) == want) return AccessibilityNodeInfo.obtain(n);
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = null;
+            try {
+                c = n.getChild(i);
+            } catch (Exception ignored) {
+            }
+            if (c == null) continue;
+            AccessibilityNodeInfo f = find(c, want, depth + 1);
+            c.recycle();
+            if (f != null) return f;
+        }
+        return null;
+    }
 
     @Override
     protected void onServiceConnected() {
@@ -125,6 +175,24 @@ public class YanOkno extends AccessibilityService {
             Yanosik.add("[okienko] " + dump + (ids.isEmpty() ? "" : "  ·  " + cut(ids, 300)));
         }
 
+        // pytanie Yanosika: przyciski „potwierdź” i „odrzuć” jednocześnie
+        boolean ask = ids.contains("〔TAK〕") && ids.contains("〔NIE〕");
+        if (ask && !askActive) {
+            askActive = true;
+            String q = "";
+            for (String t : texts) if (t.contains("?")) q = t;
+            String k = activeKind != null ? activeKind : "danger";
+            PhoneService ps = PhoneService.instance;
+            if (ps != null && ps.isConnected()) {
+                ps.sendRaw(J.obj("t", "yan_ask", "kind", k, "q", q));
+                Yanosik.add("➡ na radio: pytanie Yanosika " + (q.isEmpty() ? "" : "„" + q + "”"));
+            }
+        } else if (!ask && askActive) {
+            askActive = false;
+            PhoneService ps = PhoneService.instance;
+            if (ps != null && ps.isConnected()) ps.sendRaw(J.obj("t", "yan_ask_end"));
+        }
+
         if (dist == null) {
             onGone();
             return;
@@ -165,6 +233,33 @@ public class YanOkno extends AccessibilityService {
         }
     }
 
+    /** Etykieta węzła: tekst + opis + nazwa id (to, po czym rozpoznajemy przyciski). */
+    private static String label(AccessibilityNodeInfo n) {
+        StringBuilder b = new StringBuilder();
+        CharSequence t = n.getText();
+        if (t != null) b.append(t).append(' ');
+        CharSequence d = n.getContentDescription();
+        if (d != null) b.append(d).append(' ');
+        String id = n.getViewIdResourceName();
+        if (id != null) {
+            int k = id.indexOf(":id/");
+            b.append(k >= 0 ? id.substring(k + 4) : id);
+        }
+        return b.toString().trim();
+    }
+
+    private static final String NO = "(?s).*(odrzu|reject|nie ma|już nie|juz nie|\\bnie\\b|\\bno\\b|dislike|thumb.?down|down.?vote|vote.?down|negative|brak|false|cancel_?report|\\bx\\b).*";
+    private static final String YES = "(?s).*(potwierd|confirm|nadal|wciąż|wciaz|\\btak\\b|\\byes\\b|like|thumb.?up|kciuk|up.?vote|vote.?up|positive|hand|rącz|racz|true|\\bjest\\b).*";
+
+    /** 1 = przycisk „potwierdzam”, -1 = „odrzuć / już nie ma”, 0 = inny. */
+    static int vote(String label) {
+        String l = label.toLowerCase(Locale.ROOT);
+        if (l.isEmpty()) return 0;
+        if (l.matches(NO)) return -1;
+        if (l.matches(YES)) return 1;
+        return 0;
+    }
+
     private static void walk(AccessibilityNodeInfo n, List<String> texts, StringBuilder hay, int depth, int[] cnt) {
         if (n == null || depth > 30 || cnt[0]++ > 300) return;
         CharSequence t = n.getText();
@@ -175,6 +270,14 @@ public class YanOkno extends AccessibilityService {
         if (id != null) {
             int k = id.indexOf(":id/");
             hay.append(k >= 0 ? id.substring(k + 4) : id).append(' ');
+        }
+        if (n.isClickable()) {
+            String lb = label(n);
+            int v = vote(lb);
+            if (v == 1) hay.append("〔TAK〕 ");
+            else if (v == -1) hay.append("〔NIE〕 ");
+            else if (!lb.isEmpty()) hay.append("〔przycisk: ").append(lb).append("〕 ");
+            else hay.append("〔przycisk〕 ");
         }
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo c = null;

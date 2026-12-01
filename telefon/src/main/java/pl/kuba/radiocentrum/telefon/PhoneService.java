@@ -436,6 +436,11 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
             case "answer":
                 main.post(this::answer);
                 break;
+            case "yan_vote": {
+                final boolean yes = m.optBoolean("yes");
+                main.post(() -> Yanosik.vote(yes));
+                break;
+            }
             case "reject":
                 main.post(this::endCall);
                 break;
@@ -1069,12 +1074,17 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (Yanosik.isYanosik(this, sbn.getPackageName())) {
-            JSONObject a = null;
+            JSONObject a = null, q = null;
             try {
                 a = Yanosik.alert(sbn);
             } catch (Exception ignored) {
             }
+            try {
+                q = Yanosik.ask(sbn);
+            } catch (Exception ignored) {
+            }
             if (a != null && isConnected()) send(a);
+            if (q != null && isConnected()) send(q);
             return; // Yanosik nie trafia na listę zwykłych powiadomień
         }
         if (!isConnected()) return;
@@ -1085,6 +1095,7 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         replyActions.remove(sbn.getKey());
+        if (Yanosik.askGone(sbn.getKey()) && isConnected()) send(J.obj("t", "yan_ask_end"));
         if (!isConnected()) return;
         send(J.obj("t", "notif_rm", "key", sbn.getKey()));
     }

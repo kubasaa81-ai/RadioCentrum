@@ -488,6 +488,12 @@ public class RadioService extends Service implements Link.Handler {
             case "alert":
                 alert(m);
                 return;
+            case "yan_ask":
+                Popup.showAsk(this, m.optString("kind"), m.optString("q"));
+                return;
+            case "yan_ask_end":
+                Popup.hideAsk();
+                return;
             case "cams":
                 Fotoradary.setAll(this, m.optJSONArray("list"));
                 return;

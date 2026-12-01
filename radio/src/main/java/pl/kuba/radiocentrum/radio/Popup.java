@@ -391,6 +391,84 @@ final class Popup {
         });
     }
 
+    /**
+     * Yanosik pyta, czy zgłoszenie jest aktualne – dwa duże przyciski na radiu.
+     * Naciśnięcie wysyła odpowiedź do telefonu, a ten „klika” ją w Yanosiku.
+     */
+    static void showAsk(Context c, String kind, String question) {
+        app = c.getApplicationContext();
+        h.post(() -> {
+            beep("ask");
+            if (!canDraw(app)) return;
+            hideAlert();
+            int accent = "police".equals(kind) ? Ui.BLUE : "cam".equals(kind) ? Ui.ORANGE : 0xFF7E57C2;
+            LinearLayout card = card(accent);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            int p = Ui.dp(app, 20);
+            card.setPadding(p, Ui.dp(app, 14), p, Ui.dp(app, 16));
+            LinearLayout.LayoutParams full = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            TextView ic = Ui.text(app, "police".equals(kind) ? "🚓" : "cam".equals(kind) ? "📷" : "⚠", 46, Ui.WHITE, false);
+            ic.setGravity(Gravity.CENTER);
+            card.addView(ic, full);
+            TextView lb = Ui.text(app, "YANOSIK PYTA", 26, accent == Ui.BLUE ? 0xFF64B5F6 : accent, true);
+            lb.setGravity(Gravity.CENTER);
+            card.addView(lb, new LinearLayout.LayoutParams(full));
+            TextView q = Ui.text(app, question == null || question.isEmpty() ? "Czy zgłoszenie jest nadal aktualne?" : question,
+                    22, Ui.WHITE, true);
+            q.setGravity(Gravity.CENTER);
+            q.setMaxLines(3);
+            card.addView(q, new LinearLayout.LayoutParams(full));
+            LinearLayout row = new LinearLayout(app);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.addView(Ui.buttonFit(app, "👍 Potwierdzam", Ui.GREEN, 22, v -> {
+                hideAlert();
+                vote(true);
+            }), Ui.lp(0, Ui.dp(app, 72), 1, app, 6));
+            row.addView(Ui.buttonFit(app, "👎 Już nie ma", Ui.RED, 22, v -> {
+                hideAlert();
+                vote(false);
+            }), Ui.lp(0, Ui.dp(app, 72), 1, app, 6));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(full);
+            rp.topMargin = Ui.dp(app, 12);
+            card.addView(row, rp);
+            TextView x = Ui.text(app, "✖ zamknij bez odpowiedzi", 16, Ui.GREY, false);
+            x.setGravity(Gravity.CENTER);
+            x.setPadding(0, Ui.dp(app, 10), 0, 0);
+            x.setOnClickListener(v -> hideAlert());
+            card.addView(x, new LinearLayout.LayoutParams(full));
+
+            WindowManager.LayoutParams wp = params(0);
+            int w = app.getResources().getDisplayMetrics().widthPixels;
+            wp.width = Math.min((int) (w * 0.62f), Ui.dp(app, 600));
+            wp.gravity = Gravity.CENTER;
+            wp.y = 0;
+            try {
+                wm().addView(card, wp);
+                alertView = card;
+                alertKind = "ask";
+            } catch (Exception e) {
+                alertView = null;
+                return;
+            }
+            h.removeCallbacks(alertHide);
+            h.postDelayed(alertHide, 20000);
+        });
+    }
+
+    private static void vote(boolean yes) {
+        boolean ok = RadioService.sendToPhone(J.obj("t", "yan_vote", "yes", yes));
+        android.widget.Toast.makeText(app, ok ? (yes ? "👍 Wysłano: potwierdzam" : "👎 Wysłano: już nie ma")
+                : "Brak połączenia z telefonem", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /** Telefon: pytanie zniknęło z Yanosika (odpowiedziałeś na telefonie albo minął czas). */
+    static void hideAsk() {
+        h.post(() -> {
+            if ("ask".equals(alertKind)) hideAlert();
+        });
+    }
+
     /** Ograniczenie z tekstu Yanosika, np. „50 km/h” albo „ograniczenie 70”. 0 = brak. */
     private static int limitFrom(String low) {
         java.util.regex.Matcher mt = java.util.regex.Pattern
@@ -426,6 +504,10 @@ final class Popup {
                     tone(out, rate, 1200, 120); // krótkie „pik-pik” – podpowiedź biegu
                     tone(out, rate, 0, 70);
                     tone(out, rate, 1600, 120);
+                } else if ("ask".equals(kind)) {
+                    tone(out, rate, 900, 150); // łagodne „dzyń-dzyń” – pytanie Yanosika
+                    tone(out, rate, 0, 60);
+                    tone(out, rate, 1200, 200);
                 } else if ("police".equals(kind)) {
                     for (int i = 0; i < 3; i++) {
                         tone(out, rate, 1400, 180);

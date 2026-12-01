@@ -235,6 +235,69 @@ final class Yanosik {
         lastAlertAt = System.currentTimeMillis();
     }
 
+    // ------------------------------------------------------------------ pytania „czy nadal jest?”
+
+    private static android.app.PendingIntent yesPi, noPi;
+    private static String askKey;
+    private static long askAt;
+
+    /** Powiadomienie Yanosika z przyciskami potwierdź / odrzuć → pytanie na radio (albo null). */
+    static JSONObject ask(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        if (n.actions == null || n.actions.length < 2) return null;
+        android.app.PendingIntent y = null, no = null;
+        for (Notification.Action a : n.actions) {
+            int v = YanOkno.vote(String.valueOf(a.title));
+            if (v == 1 && y == null) y = a.actionIntent;
+            else if (v == -1 && no == null) no = a.actionIntent;
+        }
+        if (y == null || no == null) return null;
+        boolean fresh = !sbn.getKey().equals(askKey) || System.currentTimeMillis() - askAt > 120000;
+        yesPi = y;
+        noPi = no;
+        askKey = sbn.getKey();
+        askAt = System.currentTimeMillis();
+        if (!fresh) return null;
+        Bundle ex = n.extras;
+        CharSequence ti = ex == null ? null : ex.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence tx = ex == null ? null : ex.getCharSequence(Notification.EXTRA_TEXT);
+        String q = ((ti == null ? "" : ti) + " " + (tx == null ? "" : tx)).trim();
+        String all = q.toLowerCase(Locale.ROOT);
+        String kind = all.matches(".*(policj|kontrol|patrol|radiow).*") ? "police"
+                : all.matches(".*(radar|fotorad|odcinkow|pomiar).*") ? "cam" : "danger";
+        add("Pytanie Yanosika w powiadomieniu: " + q);
+        return J.obj("t", "yan_ask", "kind", kind, "q", q);
+    }
+
+    /** Powiadomienie z pytaniem zniknęło. */
+    static boolean askGone(String key) {
+        if (key == null || !key.equals(askKey)) return false;
+        askKey = null;
+        yesPi = noPi = null;
+        return true;
+    }
+
+    /** Odpowiedź z radia: najpierw przyciskiem w powiadomieniu, inaczej kliknięciem w okienku. */
+    static String vote(boolean yes) {
+        String res;
+        android.app.PendingIntent pi = yes ? yesPi : noPi;
+        if (pi != null && System.currentTimeMillis() - askAt < 180000) {
+            try {
+                pi.send();
+                res = "wysłano przyciskiem w powiadomieniu";
+            } catch (Exception e) {
+                res = "przycisk w powiadomieniu nie zadziałał: " + e.getMessage();
+            }
+            yesPi = noPi = null;
+        } else if (YanOkno.instance != null) {
+            res = YanOkno.instance.click(yes);
+        } else {
+            res = "nie mam jak kliknąć – włącz krok 6 (okienko Yanosika)";
+        }
+        add("Odpowiedź z radia " + (yes ? "👍 potwierdzam" : "👎 już nie ma") + ": " + res);
+        return res;
+    }
+
     // ------------------------------------------------------------------ podgląd
 
     static synchronized void add(String s) {
