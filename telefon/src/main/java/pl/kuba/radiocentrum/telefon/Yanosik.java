@@ -217,10 +217,22 @@ final class Yanosik {
         }
         String key = kind + "|" + title + "|" + text;
         long now = System.currentTimeMillis();
+        if (lastAlert.equals(kind + "|okienko|") && now - lastAlertAt < 30000) return null; // już z okienka
         if (key.equals(lastAlert) && now - lastAlertAt < 90000) return null; // to samo – nie powtarzaj
         lastAlert = key;
         lastAlertAt = now;
         return J.obj("t", "alert", "kind", kind, "title", title, "text", text);
+    }
+
+    /** Czy niedawno poszło już takie ostrzeżenie (z powiadomienia) – żeby okienko go nie dublowało. */
+    static boolean recentAlert(String kind, long ms) {
+        return lastAlert.startsWith(kind + "|") && System.currentTimeMillis() - lastAlertAt < ms;
+    }
+
+    /** Okienko wysłało ostrzeżenie – powiadomienie z tym samym rodzajem nie powtórzy go od razu. */
+    static void markAlert(String kind) {
+        lastAlert = kind + "|okienko|";
+        lastAlertAt = System.currentTimeMillis();
     }
 
     // ------------------------------------------------------------------ podgląd

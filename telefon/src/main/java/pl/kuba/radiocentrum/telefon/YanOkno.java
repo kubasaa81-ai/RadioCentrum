@@ -1,0 +1,194 @@
+package pl.kuba.radiocentrum.telefon;
+
+import android.accessibilityservice.AccessibilityService;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Czyta pływające okienko Yanosika (np. ikona policji + „900 m”), którego Yanosik
+ * nie wysyła w powiadomieniach, i przekazuje ostrzeżenie na radio.
+ * Patrzy wyłącznie na okna Yanosika – inne aplikacje są pomijane.
+ */
+public class YanOkno extends AccessibilityService {
+    static volatile YanOkno instance;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private long lastScan;
+    private String lastDump = "";
+    private String activeKind = null;   // aktualnie pokazywane ostrzeżenie (null = brak)
+    private long goneSince;
+
+    @Override
+    protected void onServiceConnected() {
+        instance = this;
+        Yanosik.add("Czytanie okienka Yanosika: WŁĄCZONE");
+        h.postDelayed(tick, 1500);
+    }
+
+    @Override
+    public void onDestroy() {
+        instance = null;
+        h.removeCallbacks(tick);
+        super.onDestroy();
+    }
+
+    @Override
+    public boolean onUnbind(android.content.Intent intent) {
+        instance = null;
+        h.removeCallbacks(tick);
+        return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onInterrupt() {
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                PhoneService ps = PhoneService.instance;
+                if (ps != null && ps.isConnected()) scan();
+            } catch (Throwable ignored) {
+            }
+            h.postDelayed(this, 1500);
+        }
+    };
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e == null || e.getPackageName() == null) return;
+        if (!Yanosik.isYanosik(this, e.getPackageName().toString())) return;
+        long now = System.currentTimeMillis();
+        if (now - lastScan < 400) return;
+        try {
+            scan();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Przegląda wszystkie okna Yanosika na ekranie i szuka ostrzeżenia z odległością. */
+    private void scan() {
+        lastScan = System.currentTimeMillis();
+        List<String> texts = new ArrayList<>();
+        StringBuilder hay = new StringBuilder();
+        boolean found = false;
+        List<AccessibilityWindowInfo> ws = null;
+        try {
+            ws = getWindows();
+        } catch (Exception ignored) {
+        }
+        if (ws != null) {
+            for (AccessibilityWindowInfo w : ws) {
+                AccessibilityNodeInfo r = null;
+                try {
+                    r = w.getRoot();
+                } catch (Exception ignored) {
+                }
+                if (r == null) continue;
+                CharSequence pk = r.getPackageName();
+                if (pk != null && Yanosik.isYanosik(this, pk.toString())) {
+                    found = true;
+                    walk(r, texts, hay, 0, new int[]{0});
+                }
+                r.recycle();
+            }
+        }
+        if (!found) {
+            onGone();
+            return;
+        }
+
+        // odległość: „900” + „m”, albo „1,2” + „km”, albo „900 m” w jednym polu (nie „km/h”)
+        String dist = null;
+        for (int i = 0; i < texts.size() && dist == null; i++) {
+            String t = texts.get(i);
+            if (t.matches("\\d+([.,]\\d+)?\\s?(m|km)")) dist = t;
+            else if (t.matches("\\d+([.,]\\d+)?") && i + 1 < texts.size()
+                    && texts.get(i + 1).matches("(?i)(m|km)")) dist = t + " " + texts.get(i + 1);
+        }
+
+        String dump = android.text.TextUtils.join(" | ", texts);
+        String ids = hay.toString();
+        String sig = dump + " #" + ids;
+        if (!sig.equals(lastDump)) {
+            lastDump = sig;
+            Yanosik.add("[okienko] " + dump + (ids.isEmpty() ? "" : "  ·  " + cut(ids, 300)));
+        }
+
+        if (dist == null) {
+            onGone();
+            return;
+        }
+        goneSince = 0;
+        String all = (ids + " " + dump).toLowerCase(Locale.ROOT);
+        String kind, title;
+        if (all.matches("(?s).*(polic|patrol|kontrol|suszark|radiow|nieoznak|police|speed_?trap).*")) {
+            kind = "police";
+            title = "Kontrola policji";
+        } else if (all.matches("(?s).*(radar|fotorad|odcink|camera|speedcam|cam_|_cam|section).*")) {
+            kind = "cam";
+            title = "Fotoradar";
+        } else {
+            kind = "danger";
+            title = "Ostrzeżenie Yanosika";
+        }
+        if (kind.equals(activeKind)) return; // to samo ostrzeżenie – już wysłane
+        activeKind = kind;
+        if (Yanosik.recentAlert(kind, 30000)) return; // przyszło już z powiadomienia
+        JSONObject a = J.obj("t", "alert", "kind", kind, "title", title, "text", "za " + dist);
+        PhoneService ps = PhoneService.instance;
+        if (ps != null && ps.isConnected()) {
+            ps.sendRaw(a);
+            Yanosik.markAlert(kind);
+            Yanosik.add("➡ na radio: " + title + " za " + dist);
+        }
+    }
+
+    /** Ostrzeżenie zniknęło z okienka (po 3 s uznajemy, że minęło). */
+    private void onGone() {
+        if (activeKind == null) return;
+        long now = System.currentTimeMillis();
+        if (goneSince == 0) goneSince = now;
+        else if (now - goneSince > 3000) {
+            activeKind = null;
+            goneSince = 0;
+        }
+    }
+
+    private static void walk(AccessibilityNodeInfo n, List<String> texts, StringBuilder hay, int depth, int[] cnt) {
+        if (n == null || depth > 30 || cnt[0]++ > 300) return;
+        CharSequence t = n.getText();
+        if (t != null && t.toString().trim().length() > 0) texts.add(t.toString().trim());
+        CharSequence d = n.getContentDescription();
+        if (d != null && d.toString().trim().length() > 0) hay.append(d.toString().trim()).append(' ');
+        String id = n.getViewIdResourceName();
+        if (id != null) {
+            int k = id.indexOf(":id/");
+            hay.append(k >= 0 ? id.substring(k + 4) : id).append(' ');
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = null;
+            try {
+                c = n.getChild(i);
+            } catch (Exception ignored) {
+            }
+            if (c == null) continue;
+            walk(c, texts, hay, depth + 1, cnt);
+            c.recycle();
+        }
+    }
+
+    private static String cut(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max) + "…";
+    }
+}

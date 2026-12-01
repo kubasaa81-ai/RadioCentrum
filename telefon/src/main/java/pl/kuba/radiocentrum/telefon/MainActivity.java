@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
 
         col.addView(text("Radio Centrum – telefon", 24, 0xFFFFFFFF, true));
         col.addView(text("Działa w tle i wysyła do radia powiadomienia, połączenia i kontakty. "
-                + "Kroki 1–5 zrób tylko raz.", 15, 0xFFB0BEC5, false), lp(8));
+                + "Kroki 1–6 zrób tylko raz.", 15, 0xFFB0BEC5, false), lp(8));
 
         status = text("", 18, 0xFFFFFFFF, true);
         status.setPadding(p, p, p, p);
@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
         col.addView(button("3. Bateria bez ograniczeń", 0xFFFB8C00, v -> askBattery()), lp(10));
         col.addView(button("4. Wybierz radio (Bluetooth)", 0xFF43A047, v -> chooseRadio()), lp(10));
         col.addView(button("5. Wyświetlanie nad aplikacjami (dyktowanie)", 0xFFD81B60, v -> openOverlay()), lp(10));
+        col.addView(button("6. Okienko Yanosika → radio (ułatwienia dostępu)", 0xFF5E35B1, v -> openAccess()), lp(10));
         col.addView(button("Ustawienia Bluetooth (parowanie z radiem)", 0xFF00897B,
                 v -> safeStart(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))), lp(10));
         col.addView(button("Wyślij ponownie wszystko do radia", 0xFF3949AB, v -> resend()), lp(10));
@@ -119,7 +120,7 @@ public class MainActivity extends Activity {
         });
         col.addView(yanButton, lp(10));
         updateYanButton();
-        col.addView(button("👁 Podgląd powiadomień Yanosika", 0xFF5E35B1, v -> yanLog()), lp(10));
+        col.addView(button("👁 Podgląd Yanosika (powiadomienia i okienko)", 0xFF5E35B1, v -> yanLog()), lp(10));
         col.addView(button("🏁 Test: „Koniec jazdy” (procedura Samsunga)", 0xFFC62828,
                 v -> toast(Yanosik.koniec(this))), lp(10));
         col.addView(button("🛑 Test: wyłącz Yanosika teraz", 0xFF6A1B9A, v -> {
@@ -259,7 +260,8 @@ public class MainActivity extends Activity {
                 + mark(notifAccess()) + "  Dostęp do powiadomień\n"
                 + mark(battery()) + "  Bateria bez ograniczeń\n"
                 + mark(mac != null) + "  Radio: " + radio + "\n"
-                + mark(Settings.canDrawOverlays(this)) + "  Wyświetlanie nad aplikacjami (dyktowanie)");
+                + mark(Settings.canDrawOverlays(this)) + "  Wyświetlanie nad aplikacjami (dyktowanie)\n"
+                + mark(YanOkno.instance != null) + "  Okienko Yanosika → radio");
         codeView.setText("Połączenie przez Wi-Fi (router w aucie albo hotspot telefonu)\nKod: " + Prefs.code(this)
                 + "\nWpisz go raz w aplikacji na radiu → ⚙ Ustawienia → Zapisz kod.");
     }
@@ -338,6 +340,25 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             safeStart(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
         }
+    }
+
+    /** Krok 6: włączenie usługi ułatwień dostępu, która czyta pływające okienko Yanosika. */
+    private void openAccess() {
+        if (YanOkno.instance != null) {
+            toast("Już włączone ✅");
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Okienko Yanosika → radio")
+                .setMessage("Za chwilę otworzą się Ułatwienia dostępu.\n\n"
+                        + "1. Wejdź w „Zainstalowane aplikacje”.\n"
+                        + "2. Wybierz „Radio Centrum – okienko Yanosika” i włącz.\n\n"
+                        + "Jeśli jest wyszarzone: wróć tu, naciśnij „Ustawienia aplikacji (ograniczone ustawienia)” → ⋮ w rogu → "
+                        + "„Zezwól na ograniczone ustawienia”, i spróbuj ponownie.\n\n"
+                        + "Aplikacja czyta tylko okienko Yanosika – nic innego.")
+                .setPositiveButton("Otwórz", (d, w) -> safeStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNegativeButton("Anuluj", null)
+                .show();
     }
 
     private void openOverlay() {
