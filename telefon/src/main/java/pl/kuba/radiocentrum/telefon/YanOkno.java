@@ -124,6 +124,8 @@ public class YanOkno extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null || e.getPackageName() == null) return;
+        PhoneService ps0 = PhoneService.instance;
+        if (ps0 == null || !ps0.isConnected()) return; // poza autem nic nie robimy – oszczędzamy baterię
         if (!Yanosik.isYanosik(this, e.getPackageName().toString())) return;
         long now = System.currentTimeMillis();
         if (now - lastScan < 400) return;
@@ -262,6 +264,34 @@ public class YanOkno extends AccessibilityService {
                 Yanosik.add("➡ na radio: " + title + (text.isEmpty() ? "" : " (" + text + ")") + " za " + d);
             }
         });
+    }
+
+    /** Zrzut przy ostrzeżeniu z powiadomienia: okienko Yanosika (albo cały ekran) do Pobranych. */
+    void shot(final String tag) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        final android.graphics.Rect wb = overlay;
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override
+                public void onSuccess(ScreenshotResult r) {
+                    try {
+                        android.graphics.Bitmap hw = android.graphics.Bitmap.wrapHardwareBuffer(r.getHardwareBuffer(), r.getColorSpace());
+                        android.graphics.Bitmap full = hw == null ? null : hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                        r.getHardwareBuffer().close();
+                        if (full == null) return;
+                        String f = Ikony.snapshot(YanOkno.this, full, wb, tag);
+                        if (f != null) Yanosik.add("📸 Zrzut przy powiadomieniu: Pobrane/" + f);
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                @Override
+                public void onFailure(int code) {
+                    Yanosik.add("📸 Zrzut nieudany (" + code + ") – ekran wygaszony?");
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     /** „2,2 km” → 2200, „400 m” → 400. */

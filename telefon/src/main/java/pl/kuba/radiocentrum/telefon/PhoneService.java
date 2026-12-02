@@ -1085,6 +1085,7 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
             } catch (Exception ignored) {
             }
             if (a != null && isConnected()) send(a);
+            if (a != null && YanOkno.instance != null) YanOkno.instance.shot("powiadomienie_" + a.optString("kind"));
             if (q != null && isConnected()) send(q);
             return; // Yanosik nie trafia na listę zwykłych powiadomień
         }

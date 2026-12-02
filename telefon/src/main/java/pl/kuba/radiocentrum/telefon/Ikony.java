@@ -166,7 +166,16 @@ final class Ikony {
     }
 
     /** Wytnij ikonkę, porównaj ze wzorami i nauczonymi, w razie czego zgadnij po kolorze. [kind, text, opis] */
+    /** Rozpoznaj i zawsze zapisz zrzut okienka do Pobranych – do porównania z dziennikiem. */
     private static String[] analyze(Context c, Bitmap full, Rect wb) {
+        String[] r = analyze0(c, full, wb);
+        String tag = (r[1] == null || r[1].isEmpty() ? r[0] : r[1]).replaceAll("[^\\p{L}0-9]+", "_");
+        String f = snapshot(c, full, wb, tag);
+        if (f != null) r[2] = r[2] + " · 📸 Pobrane/" + f;
+        return r;
+    }
+
+    private static String[] analyze0(Context c, Bitmap full, Rect wb) {
         int[] ci = circle(full, wb);
         String geo = "okno " + wb.left + "," + wb.top + " " + wb.width() + "×" + wb.height()
                 + (ci == null ? ", kółka nie znalazłem" : ", kółko " + ci[0] + "," + ci[1] + " ⌀" + ci[2]);
@@ -217,7 +226,6 @@ final class Ikony {
         // nieznaną ikonkę zapisz do nauczenia
         if (nearAny > 18 && refD > 15) {
             save(c, icon, col);
-            snapshot(c, full, wb); // całe okienko do Pobranych – żeby dopasować wycinanie
         }
 
         if (best != null && bestD < 22 && bestD <= refD) {
@@ -251,25 +259,28 @@ final class Ikony {
         }
     }
 
-    /** Zrzut samego okienka Yanosika do Pobrane/ (Yanosik-okienko-….png) – do wysłania w czacie. */
-    private static void snapshot(Context c, Bitmap full, Rect wb) {
-        if (Build.VERSION.SDK_INT < 29) return;
+    /** Zrzut okienka Yanosika (albo całego ekranu, gdy wb == null) do Pobrane/Yanosik-….png. Zwraca nazwę pliku. */
+    static String snapshot(Context c, Bitmap full, Rect wb, String tag) {
+        if (Build.VERSION.SDK_INT < 29) return null;
         try {
-            Rect r = new Rect(wb.left - 20, wb.top - 20, wb.right + 20, wb.bottom + 20);
-            if (!r.intersect(0, 0, full.getWidth(), full.getHeight())) return;
+            Rect r = wb == null ? new Rect(0, 0, full.getWidth(), full.getHeight())
+                    : new Rect(wb.left - 20, wb.top - 20, wb.right + 20, wb.bottom + 20);
+            if (!r.intersect(0, 0, full.getWidth(), full.getHeight())) return null;
             Bitmap part = Bitmap.createBitmap(full, r.left, r.top, r.width(), r.height());
-            String n = "Yanosik-okienko-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".png";
+            String n = "Yanosik-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date())
+                    + "-" + tag + ".png";
             android.content.ContentValues v = new android.content.ContentValues();
             v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, n);
             v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png");
             v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
             android.net.Uri u = c.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (u == null) return;
+            if (u == null) return null;
             try (java.io.OutputStream o = c.getContentResolver().openOutputStream(u)) {
                 part.compress(Bitmap.CompressFormat.PNG, 100, o);
             }
-            Yanosik.add("Zrzut okienka zapisany: Pobrane/" + n);
-        } catch (Throwable ignored) {
+            return n;
+        } catch (Throwable e) {
+            return null;
         }
     }
 
