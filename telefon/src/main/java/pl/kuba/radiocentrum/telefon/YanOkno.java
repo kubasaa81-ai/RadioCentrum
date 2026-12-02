@@ -135,6 +135,8 @@ public class YanOkno extends AccessibilityService {
         List<String> texts = new ArrayList<>();
         StringBuilder hay = new StringBuilder();
         boolean found = false;
+        List<int[]> spans = new ArrayList<>();             // [od, do] tekstów każdego okna Yanosika
+        List<android.graphics.Rect> rects = new ArrayList<>();
         List<AccessibilityWindowInfo> ws = null;
         try {
             ws = getWindows();
@@ -153,10 +155,10 @@ public class YanOkno extends AccessibilityService {
                     found = true;
                     int before = texts.size();
                     walk(r, texts, hay, 0, new int[]{0});
-                    if (texts.subList(before, texts.size()).contains("km/h")) {
-                        overlay = new android.graphics.Rect();
-                        w.getBoundsInScreen(overlay);
-                    }
+                    android.graphics.Rect b = new android.graphics.Rect();
+                    w.getBoundsInScreen(b);
+                    spans.add(new int[]{before, texts.size()});
+                    rects.add(b);
                 }
                 r.recycle();
             }
@@ -173,6 +175,18 @@ public class YanOkno extends AccessibilityService {
             if (t.matches("\\d+([.,]\\d+)?\\s?(m|km)")) dist = t;
             else if (t.matches("\\d+([.,]\\d+)?") && i + 1 < texts.size()
                     && texts.get(i + 1).matches("(?i)(m|km)")) dist = t + " " + texts.get(i + 1);
+        }
+
+        // okienko = to okno Yanosika, w którym jest odległość
+        if (dist != null) {
+            for (int k = 0; k < spans.size(); k++) {
+                int[] sp = spans.get(k);
+                for (int i = sp[0]; i < sp[1]; i++)
+                    if (dist.startsWith(texts.get(i))) {
+                        overlay = rects.get(k);
+                        break;
+                    }
+            }
         }
 
         String dump = android.text.TextUtils.join(" | ", texts);

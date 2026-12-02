@@ -36,6 +36,7 @@ final class Ikony {
             {"👮 Patrol policji", "police", "patrol"},
             {"🔍 Inspekcja (ITD)", "police", "inspekcja"},
             {"📷 Fotoradar", "cam", "fotoradar"},
+            {"🚦 Radar na światłach", "cam", "światła"},
             {"📏 Odcinkowy pomiar", "cam", "odcinkowy"},
             {"💥 Wypadek / kolizja", "danger", "wypadek"},
             {"🚧 Roboty drogowe", "danger", "roboty"},
@@ -214,7 +215,10 @@ final class Ikony {
             }
         }
         // nieznaną ikonkę zapisz do nauczenia
-        if (nearAny > 18 && refD > 15) save(c, icon, col);
+        if (nearAny > 18 && refD > 15) {
+            save(c, icon, col);
+            snapshot(c, full, wb); // całe okienko do Pobranych – żeby dopasować wycinanie
+        }
 
         if (best != null && bestD < 22 && bestD <= refD) {
             String[] l = LABELS[labelIndex(c, best)];
@@ -244,6 +248,28 @@ final class Ikony {
                 return new String[]{"danger", "zatrzymany pojazd", how + " → zatrzymany pojazd / utrudnienie"};
             default:
                 return new String[]{"danger", "", how + " → nieznane"};
+        }
+    }
+
+    /** Zrzut samego okienka Yanosika do Pobrane/ (Yanosik-okienko-….png) – do wysłania w czacie. */
+    private static void snapshot(Context c, Bitmap full, Rect wb) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        try {
+            Rect r = new Rect(wb.left - 20, wb.top - 20, wb.right + 20, wb.bottom + 20);
+            if (!r.intersect(0, 0, full.getWidth(), full.getHeight())) return;
+            Bitmap part = Bitmap.createBitmap(full, r.left, r.top, r.width(), r.height());
+            String n = "Yanosik-okienko-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".png";
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, n);
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png");
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+            android.net.Uri u = c.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (u == null) return;
+            try (java.io.OutputStream o = c.getContentResolver().openOutputStream(u)) {
+                part.compress(Bitmap.CompressFormat.PNG, 100, o);
+            }
+            Yanosik.add("Zrzut okienka zapisany: Pobrane/" + n);
+        } catch (Throwable ignored) {
         }
     }
 

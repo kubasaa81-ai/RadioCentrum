@@ -220,8 +220,9 @@ final class Popup {
                         : "KONTROLA POLICJI";
                 accent = Ui.BLUE;
             } else if ("cam".equals(kind)) {
-                icon = "📷";
-                label = low.matches(".*(odcinkow).*") ? "ODCINKOWY POMIAR"
+                icon = low.matches(".*(świat|swiat|czerwon).*") ? "🚦" : "📷";
+                label = low.matches(".*(świat|swiat|czerwon).*") ? "RADAR NA ŚWIATŁACH"
+                        : low.matches(".*(odcinkow).*") ? "ODCINKOWY POMIAR"
                         : low.matches(".*(suszark|laser|ręczn|reczn|mobiln).*") ? "POMIAR PRĘDKOŚCI"
                         : "FOTORADAR";
                 accent = Ui.ORANGE;
