@@ -180,6 +180,13 @@ final class Popup {
      * @param text   tekst z Yanosika (z niego bierzemy szczegóły i ograniczenie, jeśli jest)
      * @param distM  odległość w metrach (fotoradar z bazy radia) albo -1
      */
+    /** Miejsce na Pulpicie radia, gdzie zamiast znaku na środku pokazujemy ostrzeżenie (null = brak). */
+    interface Sink {
+        boolean show(String kind, String icon, String label, String sub, int accent, long ms);
+    }
+
+    static volatile Sink sink;
+
     static void showAlert(Context c, String kind, String text, int distM) {
         app = c.getApplicationContext();
         h.post(() -> {
@@ -245,6 +252,25 @@ final class Popup {
             }
             int speed = kind.startsWith("batt") || "ice".equals(kind) || "shift".equals(kind) || "belt".equals(kind)
                     ? 0 : Math.max(0, Auto.speed());
+
+            // Pulpit na ekranie: podpowiedź biegu i ostrzeżenia Yanosika w polu pod kafelkami
+            Sink sk = sink;
+            boolean dash = sh != null || "police".equals(kind) || "cam".equals(kind) || "danger".equals(kind);
+            if (dash && sk != null) {
+                String sub;
+                if (sh != null) sub = "jedziesz na " + sh[2] + " · " + sh[3] + " obr/min";
+                else {
+                    StringBuilder b = new StringBuilder();
+                    if (distM > 0) b.append(distM >= 1000
+                            ? String.format(java.util.Locale.ROOT, "za %.1f km", distM / 1000.0).replace('.', ',')
+                            : "za " + distM + " m");
+                    if (lim > 0) b.append(b.length() > 0 ? " · " : "").append("ograniczenie ").append(lim);
+                    if (speed > 0) b.append(b.length() > 0 ? " · " : "").append("jedziesz ").append(speed).append(" km/h")
+                            .append(lim > 0 && speed > lim + 3 ? " – ZWOLNIJ!" : "");
+                    sub = b.toString();
+                }
+                if (sk.show(kind, icon, label, sub, accent, sh != null ? 3000 : 20000)) return;
+            }
 
             LinearLayout card = card(accent);
             card.setGravity(Gravity.CENTER_HORIZONTAL);

@@ -59,7 +59,7 @@ final class AccWatch {
     private static ContentResolver res;
     /** Światła: reaguj dopiero, gdy stan utrzyma się 3 s (przy kluczyku sygnał chwilę „mruga”). */
     private static final Runnable lampCheck = () -> {
-        if (engineKnown()) return; // jest CAN – decyduje praca silnika, nie światła
+        if (useCan()) return; // jest CAN – decyduje praca silnika, nie światła
         String v = snap.get("system:Headlamp");
         if ("1".equals(v)) yanOn("światła włączone");
         else if ("0".equals(v) && yanOn) off("światła wyłączone");
@@ -67,7 +67,7 @@ final class AccWatch {
 
     /** Prędkość z GPS: jeśli auto jedzie, a Yanosik nie działa (np. jazda bez świateł), włącz go. */
     static void onSpeed(int kmh) {
-        if (yanOn || lampOff || engineKnown()) return;
+        if (yanOn || lampOff || useCan()) return;
         fastCount = kmh >= 8 ? fastCount + 1 : 0;
         if (fastCount >= 2) yanOn("jazda – GPS " + kmh + " km/h");
     }
@@ -80,6 +80,18 @@ final class AccWatch {
     /** Mamy świeże obroty z CAN (ostatnie 15 s) – wtedy one decydują o Yanosiku. */
     static boolean engineKnown() {
         return Prefs.canOnCached && lastRpm >= 0 && System.currentTimeMillis() - rpmAt < 15000;
+    }
+
+    private static long canWaitFrom = android.os.SystemClock.elapsedRealtime();
+
+    /**
+     * Czy o Yanosiku decyduje silnik (CAN). Gdy CAN włączony, a obrotów jeszcze nie ma (radio dopiero wstało),
+     * czekamy na nie do 90 s – nie włączamy Yanosika od świateł. Dopiero gdy CAN milczy dłużej – światła/GPS.
+     */
+    static boolean useCan() {
+        if (!Prefs.canOnCached) return false;
+        if (engineKnown()) return true;
+        return android.os.SystemClock.elapsedRealtime() - canWaitFrom < 90000;
     }
 
     /** Obroty z CAN: silnik pracuje (≥ 300/min przez 2 s) → Yanosik; 0 przez 10 s → zamknij. */
@@ -101,6 +113,11 @@ final class AccWatch {
 
     /** Telefon właśnie się połączył: powiedz mu, czy Yanosik ma działać (sprawdź światła na nowo). */
     static void hello() {
+        if (!engineKnown() && useCan()) {
+            canWaitFrom = android.os.SystemClock.elapsedRealtime();
+            log("telefon połączony – czekam na obroty silnika z CAN, wtedy włączę Yanosika");
+            return;
+        }
         if (engineKnown()) {
             if (lastRpm >= 300) {
                 if (yanOn) RadioService.sendToPhone(J.obj("t", "car_on"));

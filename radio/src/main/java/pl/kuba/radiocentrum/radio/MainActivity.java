@@ -124,6 +124,16 @@ public class MainActivity extends Activity {
         screenTitle = Ui.text(this, "", 24, Ui.WHITE, true);
         screenTitle.setPadding(Ui.dp(this, 12), 0, 0, 0);
         top.addView(screenTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        // część telefoniczna: szybkie przełączanie Klawiatura / Historia / Kontakty
+        phoneTabs = new LinearLayout(this);
+        phoneTabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabKeypad = Ui.button(this, "⌨ Klawiatura", Ui.SLATE, 17, v -> show(T_KEYPAD));
+        tabCalls = Ui.button(this, "📞 Historia", Ui.SLATE, 17, v -> show(T_CALLS));
+        tabContacts = Ui.button(this, "📒 Kontakty", Ui.SLATE, 17, v -> show(T_CONTACTS));
+        phoneTabs.addView(tabKeypad, Ui.lp(Ui.dp(this, 170), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 4));
+        phoneTabs.addView(tabCalls, Ui.lp(Ui.dp(this, 150), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 4));
+        phoneTabs.addView(tabContacts, Ui.lp(Ui.dp(this, 150), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 4));
+        top.addView(phoneTabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Button moreBtn = Ui.button(this, "☰ Więcej", Ui.SLATE, 18, v -> moreMenu());
         top.addView(moreBtn, Ui.lp(Ui.dp(this, 160), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 4));
         root.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 60)));
@@ -184,6 +194,8 @@ public class MainActivity extends Activity {
         super.onResume();
         RadioService.start(this);
         active = this;
+        resumed = true;
+        updateSink();
         Store.addListener(onChange);
         refresh();
         tickH.post(tick);
@@ -201,6 +213,8 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         if (active == this) active = null;
+        resumed = false;
+        updateSink();
         Store.removeListener(onChange);
         tickH.removeCallbacks(tick);
         tickH.removeCallbacks(lightPoll);
@@ -286,9 +300,63 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    private LinearLayout phoneTabs;
+    private Button tabKeypad, tabCalls, tabContacts;
+    private boolean resumed;
+    private LinearLayout homeAlert;
+    private final Runnable homeAlertHide = () -> {
+        if (homeAlert != null) homeAlert.setVisibility(View.GONE);
+    };
+
+    /** Ostrzeżenia Yanosika i podpowiedzi biegu – na Pulpicie w polu pod kafelkami (gdy Pulpit jest na ekranie). */
+    private final Popup.Sink homeSink = (kind, icon, label, sub, accent, ms) -> {
+        if (homeAlert == null || !resumed || tab != T_HOME) return false;
+        homeAlert.removeAllViews();
+        homeAlert.setBackground(Ui.round(this, 0xFF111821, 18));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(0xFF111821);
+        g.setCornerRadius(Ui.dp(this, 18));
+        g.setStroke(Ui.dp(this, 3), accent);
+        homeAlert.setBackground(g);
+        TextView ic = Ui.text(this, icon, 44, Ui.WHITE, false);
+        ic.setGravity(Gravity.CENTER);
+        homeAlert.addView(ic, new LinearLayout.LayoutParams(Ui.dp(this, 80), ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setGravity(Gravity.CENTER_VERTICAL);
+        TextView lb = Ui.text(this, label, 26, accent == Ui.BLUE ? 0xFF64B5F6 : accent, true);
+        lb.setMaxLines(2);
+        Ui.autoSize(lb, 16, 26);
+        tx.addView(lb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.2f));
+        if (sub != null && !sub.isEmpty()) {
+            TextView sb = Ui.text(this, sub, 20, Ui.WHITE, true);
+            sb.setMaxLines(2);
+            Ui.autoSize(sb, 12, 20);
+            tx.addView(sb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        }
+        homeAlert.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        homeAlert.setVisibility(View.VISIBLE);
+        tickH.removeCallbacks(homeAlertHide);
+        tickH.postDelayed(homeAlertHide, ms);
+        return true;
+    };
+
+    private void updateSink() {
+        Popup.sink = resumed && tab == T_HOME ? homeSink : null;
+    }
+
     private void show(int idx) {
         tab = idx;
         top.setVisibility(idx == T_HOME ? View.GONE : View.VISIBLE);
+        boolean phone = idx == T_KEYPAD || idx == T_CALLS || idx == T_CONTACTS;
+        phoneTabs.setVisibility(phone ? View.VISIBLE : View.GONE);
+        if (phone) {
+            tabKeypad.setBackground(Ui.round(this, idx == T_KEYPAD ? Ui.GREEN : Ui.SLATE, 14));
+            tabCalls.setBackground(Ui.round(this, idx == T_CALLS ? Ui.GREEN : Ui.SLATE, 14));
+            tabContacts.setBackground(Ui.round(this, idx == T_CONTACTS ? Ui.GREEN : Ui.SLATE, 14));
+        }
+        homeAlert = null;
+        tickH.removeCallbacks(homeAlertHide);
         String[] titles = {"", "🔔 Powiadomienia", "📞 Połączenia", "📒 Kontakty", "⌨ Klawiatura", "⚙ Ustawienia", "📱 Aplikacje"};
         if (idx >= 0 && idx < titles.length) screenTitle.setText(titles[idx]);
         content.removeAllViews();
@@ -333,6 +401,7 @@ public class MainActivity extends Activity {
         }
         content.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        updateSink();
         refresh();
     }
 
@@ -477,9 +546,10 @@ public class MainActivity extends Activity {
         lv.setOnItemClickListener((p, v, pos, id) -> notifActions(Store.notifs.get(pos)));
         col.addView(withEmpty(lv, "Brak powiadomień.\nNowe SMS-y i wiadomości pojawią się tutaj i w okienku na górze ekranu."),
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        col.addView(Ui.button(this, "🗑 Wyczyść listę", 0xFFC62828, 18, v -> {
+        col.addView(Ui.button(this, "🗑 Wyczyść i wróć na Pulpit", 0xFFC62828, 18, v -> {
             Store.notifs.clear();
             Store.changed();
+            show(T_HOME);
         }), Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 56), 0, this, 6));
         return col;
     }
@@ -1215,9 +1285,45 @@ public class MainActivity extends Activity {
     }
 
     /** Surowe dane z CAN – do porównania z fabrycznym ekranem i ustawienia właściwych bajtów. */
+    private static boolean canLive;
+    private static long canLiveFrom;
+
     private void canView() {
-        Okno o = new Okno(this, "🔎 Podgląd CAN", CanBus.dump()
+        final Okno o = new Okno(this, "🔎 Podgląd CAN", (canLive ? "🔴 NA ŻYWO – odświeżam co 1 s, zmiany zapisuję\n\n" : "")
+                + CanBus.dump()
                 + "\n„💾 Zapisz do pliku” zapisze wszystko w Pobranych – potem pobierz to telefonem.");
+        o.row(canLive
+                ? o.btn("⏹ Koniec – zapisz do pliku", Ui.RED, true, () -> {
+                    canLive = false;
+                    try {
+                        java.io.File f = CanBus.saveToFile(this);
+                        toast("Zapisano " + ((System.currentTimeMillis() - canLiveFrom) / 1000) + " s nagrania: "
+                                + f.getName() + " – pobierz telefonem");
+                    } catch (Exception e) {
+                        toast("Nie udało się zapisać: " + e.getMessage());
+                    }
+                    canView();
+                })
+                : o.btn("▶ Na żywo (co 1 s)", 0xFFD84315, true, () -> {
+                    canLive = true;
+                    canLiveFrom = System.currentTimeMillis();
+                    toast("Na żywo: zapinaj pasy, otwieraj drzwi itd. – potem „⏹ Koniec”");
+                    canView();
+                }));
+        if (canLive) {
+            final android.os.Handler lh = new android.os.Handler(android.os.Looper.getMainLooper());
+            lh.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!canLive || !o.d.isShowing()) return;
+                    CanBus.ask(0x41, 0x01); // stany: ręczny, pasy, drzwi
+                    CanBus.ask(0x7D, 0x06); // pas kierowcy
+                    if (o.sub != null) o.sub.setText("🔴 NA ŻYWO – " + ((System.currentTimeMillis() - canLiveFrom) / 1000)
+                            + " s, odświeżam co 1 s, zmiany zapisuję\n\n" + CanBus.dump());
+                    lh.postDelayed(this, 1000);
+                }
+            }, 1000);
+        }
         o.row(o.btn("💾 Zapisz do pliku", 0xFF2E7D32, true, () -> {
                     try {
                         java.io.File f = CanBus.saveToFile(this);
@@ -1671,6 +1777,12 @@ public class MainActivity extends Activity {
             });
             col.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
+        homeAlert = new LinearLayout(this);
+        homeAlert.setOrientation(LinearLayout.HORIZONTAL);
+        homeAlert.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        homeAlert.setVisibility(View.GONE);
+        homeAlert.setOnClickListener(v -> v.setVisibility(View.GONE));
+        col.addView(homeAlert, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 140), 0, this, 4));
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.addView(Ui.buttonFit(this, "➕ Dodaj / usuń", Ui.TEAL, 18, v -> chooseHomeApps()),

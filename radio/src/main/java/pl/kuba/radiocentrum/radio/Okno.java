@@ -21,6 +21,7 @@ final class Okno {
     final Activity a;
     final Dialog d;
     final LinearLayout body;
+    TextView sub; // podtytuł (np. podgląd CAN na żywo)
 
     Okno(Activity a, String title, String subtitle) {
         this.a = a;
@@ -57,6 +58,7 @@ final class Okno {
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView s = Ui.text(a, subtitle, 19, Ui.GREY, false);
             body.addView(s);
+            sub = s;
         }
 
         d.setContentView(root);
