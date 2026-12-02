@@ -510,23 +510,73 @@ public class MainActivity extends Activity {
                 : "🚓 Yanosik z radiem: WYŁĄCZONE ✖");
     }
 
-    /** Co Yanosik wysyła w powiadomieniach – do dopracowania rozpoznawania ostrzeżeń. */
+    /** Dziennik Yanosika: dzisiaj albo wybrany dzień (14 dni), wszystko albo tylko ostrzeżenia na radio. */
     private void yanLog() {
-        TextView t = text(Yanosik.logText(), 14, 0xFFE0E0E0, false);
+        java.io.File[] d = Yanosik.days(this);
+        if (d.length == 0) {
+            showLog("Yanosik – dziennik", Yanosik.logText(), null);
+            return;
+        }
+        showDay(d[0], false);
+    }
+
+    private void showDay(final java.io.File f, final boolean only) {
+        String day = f.getName().replace(".txt", "");
+        showLog((only ? "Ostrzeżenia na radio · " : "Dziennik · ") + day, Yanosik.dayText(f, only), f);
+    }
+
+    private void showLog(String title, final String body, final java.io.File f) {
+        TextView t = text(body, 14, 0xFFE0E0E0, false);
         t.setTextIsSelectable(true);
         int p = dp(14);
         t.setPadding(p, p, p, p);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final AlertDialog[] dlg = {null};
+        if (f != null) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(p, p / 2, p, 0);
+            Button b1 = button("📅 Inny dzień", 0xFF5E35B1, v -> {
+                if (dlg[0] != null) dlg[0].dismiss();
+                pickDay();
+            });
+            Button b2 = button(title.startsWith("Ostrzeżenia") ? "📋 Wszystko" : "🚨 Tylko ostrzeżenia", 0xFFC62828, v -> {
+                if (dlg[0] != null) dlg[0].dismiss();
+                showDay(f, !title.startsWith("Ostrzeżenia"));
+            });
+            LinearLayout.LayoutParams h = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+            h.rightMargin = dp(6);
+            row.addView(b1, h);
+            row.addView(b2, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            box.addView(row);
+        }
         ScrollView sv = new ScrollView(this);
         sv.addView(t);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Yanosik – ostatnie powiadomienia")
-                .setView(sv)
+        box.addView(sv);
+        dlg[0] = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle(title)
+                .setView(box)
                 .setPositiveButton("Zamknij", null)
-                .setNeutralButton("Kopiuj", (d, w) -> {
+                .setNeutralButton("Kopiuj", (dd, w) -> {
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Yanosik", Yanosik.logText()));
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Yanosik", body));
                     toast("Skopiowano – możesz wkleić w czacie");
                 })
+                .setNegativeButton("Wyślij", (dd, w) -> {
+                    Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body);
+                    safeStart(Intent.createChooser(s, "Wyślij dziennik"));
+                })
+                .show();
+    }
+
+    private void pickDay() {
+        final java.io.File[] d = Yanosik.days(this);
+        String[] n = new String[d.length];
+        for (int i = 0; i < d.length; i++) n[i] = d[i].getName().replace(".txt", "");
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Który dzień?")
+                .setItems(n, (dd, w) -> showDay(d[w], false))
                 .show();
     }
 

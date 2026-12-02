@@ -28,6 +28,9 @@ public class YanOkno extends AccessibilityService {
     private long goneSince;
     private boolean askActive;
     private int lastDistM = -1;
+    private String sentKind;
+    private long sentAt;
+    private int sentDistM;
     private long lastDistAt;
     private android.graphics.Rect overlay;
 
@@ -83,6 +86,7 @@ public class YanOkno extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         instance = this;
+        Yanosik.init(this);
         Yanosik.add("Czytanie okienka Yanosika: WŁĄCZONE");
         h.postDelayed(tick, 1500);
     }
@@ -241,6 +245,14 @@ public class YanOkno extends AccessibilityService {
             activeKind = kind;
             Yanosik.add("Ikonka: " + how);
             if (Yanosik.recentAlert(kind, 30000)) return; // przyszło już z powiadomienia
+            long tn = System.currentTimeMillis();
+            if (kind.equals(sentKind) && tn - sentAt < 120000 && distM > 0 && distM <= sentDistM + 300) {
+                Yanosik.add("Pomijam powtórkę (to samo ostrzeżenie co przed chwilą)");
+                return;
+            }
+            sentKind = kind;
+            sentAt = tn;
+            sentDistM = distM;
             String title = "police".equals(kind) ? "Kontrola policji" : "cam".equals(kind) ? "Fotoradar" : "Ostrzeżenie Yanosika";
             JSONObject a = J.obj("t", "alert", "kind", kind, "title", title, "text", text, "distM", distM);
             PhoneService ps = PhoneService.instance;

@@ -112,6 +112,7 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     public void onCreate() {
         super.onCreate();
         instance = this;
+        Yanosik.init(this);
         running = true;
         main = new Handler(Looper.getMainLooper());
         status = "Szukam radia…";

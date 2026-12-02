@@ -207,6 +207,85 @@ public class MainActivity extends Activity {
         stopLocation();
     }
 
+    /** Przechodzi po kolei przez ekrany aplikacji i zapisuje każdy jako PNG w Pobranych. */
+    private void shotAll() {
+        final int[] order = {T_HOME, T_NOTIF, T_CALLS, T_CONTACTS, T_KEYPAD, T_APPS, T_SETTINGS};
+        final String[] names = {"1-Pulpit", "2-Powiadomienia", "3-Polaczenia", "4-Kontakty", "5-Klawiatura",
+                "6-Aplikacje", "7-Ustawienia"};
+        final String ts = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date());
+        final int back = tab;
+        toast("📸 Robię zrzuty – nie dotykaj ekranu przez ok. 15 s");
+        final android.os.Handler hh = new android.os.Handler(android.os.Looper.getMainLooper());
+        final int[] saved = {0};
+        for (int k = 0; k <= order.length; k++) {
+            final int i = k;
+            hh.postDelayed(() -> {
+                if (i > 0) { // zrzut ekranu pokazanego krok wcześniej
+                    if (shotNow("Radio-ekran-" + ts + "-" + names[i - 1] + ".png")) saved[0]++;
+                }
+                if (i < order.length) show(order[i]);
+                else {
+                    show(back);
+                    toast("✅ Zapisano " + saved[0] + " zrzutów w Pobranych (Radio-ekran-…png) – pobierz je telefonem");
+                }
+            }, 300 + k * 2000L);
+        }
+    }
+
+    /** Zrzut okna aplikacji; dla przewijanych ekranów (Ustawienia) – cała długość, nie tylko widoczna część. */
+    private boolean shotNow(String name) {
+        try {
+            View root = getWindow().getDecorView().getRootView();
+            ScrollView sc = findScroll(content);
+            android.graphics.Bitmap bmp;
+            if (sc != null && sc.getChildCount() > 0 && sc.getChildAt(0).getHeight() > sc.getHeight()) {
+                View ch = sc.getChildAt(0);
+                int[] rp = new int[2], sp = new int[2];
+                root.getLocationOnScreen(rp);
+                sc.getLocationOnScreen(sp);
+                int topH = sp[1] - rp[1]; // pasek nad przewijaną częścią
+                int extra = ch.getHeight() - sc.getHeight();
+                bmp = android.graphics.Bitmap.createBitmap(root.getWidth(), root.getHeight() + extra,
+                        android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
+                cv.drawColor(0xFF101418);
+                cv.save();
+                cv.clipRect(0, 0, root.getWidth(), topH);
+                root.draw(cv);
+                cv.restore();
+                cv.save();
+                cv.translate(sp[0] - rp[0], topH);
+                ch.draw(cv);
+                cv.restore();
+            } else {
+                bmp = android.graphics.Bitmap.createBitmap(root.getWidth(), root.getHeight(),
+                        android.graphics.Bitmap.Config.ARGB_8888);
+                root.draw(new android.graphics.Canvas(bmp));
+            }
+            java.io.File dl = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+            //noinspection ResultOfMethodCallIgnored
+            dl.mkdirs();
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(dl, name))) {
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o);
+            }
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private static ScrollView findScroll(View v) {
+        if (v instanceof ScrollView) return (ScrollView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ScrollView s = findScroll(g.getChildAt(i));
+                if (s != null) return s;
+            }
+        }
+        return null;
+    }
+
     private void show(int idx) {
         tab = idx;
         top.setVisibility(idx == T_HOME ? View.GONE : View.VISIBLE);
@@ -1193,7 +1272,7 @@ public class MainActivity extends Activity {
                 o.btn("🔎 Podgląd CAN", 0xFF00838F, true, this::canView));
         o.row(o.btn("🔎 Szukaj serwerów aktualizacji", 0xFF1565C0, true, () -> {
             UpdScan.start(this);
-        }));
+        }), o.btn("📸 Zrzuty wszystkich ekranów", 0xFF6A1B9A, true, this::shotAll));
         o.row(o.btn("🔬 Sonda CAN – bezpieczna", 0xFF455A64, true, () -> CanProbe.run(this)),
                 o.btn("📻 Zapisz aplikację radia FM", 0xFFAD1457, true, this::exportRadioApks));
         o.row(o.btn("🎙 Test mikrofonu (nagraj i odsłuchaj)", Ui.GREEN, true,

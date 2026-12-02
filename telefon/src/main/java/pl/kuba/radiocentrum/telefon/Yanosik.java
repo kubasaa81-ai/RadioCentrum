@@ -301,10 +301,75 @@ final class Yanosik {
 
     // ------------------------------------------------------------------ podgląd
 
+    private static Context appCtx;
+
+    /** Podaj kontekst (usługa telefonu / okienko) – wtedy dziennik zapisuje się też do plików dziennych. */
+    static void init(Context c) {
+        if (appCtx == null && c != null) {
+            appCtx = c.getApplicationContext();
+            cleanOld();
+        }
+    }
+
+    static java.io.File logDir(Context c) {
+        java.io.File d = new java.io.File(c.getFilesDir(), "yanosik-dziennik");
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
+    /** Pliki dni, najnowszy pierwszy (rrrr-mm-dd.txt). */
+    static java.io.File[] days(Context c) {
+        java.io.File[] f = logDir(c).listFiles((d, n) -> n.endsWith(".txt"));
+        if (f == null) return new java.io.File[0];
+        java.util.Arrays.sort(f, (a, b) -> b.getName().compareTo(a.getName()));
+        return f;
+    }
+
+    /** Zawartość dnia – najnowsze wpisy na górze; onlyAlerts = tylko to, co poszło na radio. */
+    static String dayText(java.io.File f, boolean onlyAlerts) {
+        java.util.ArrayList<String> lines = new java.util.ArrayList<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new java.io.FileInputStream(f), java.nio.charset.StandardCharsets.UTF_8))) {
+            String l;
+            while ((l = r.readLine()) != null) {
+                if (l.trim().isEmpty()) continue;
+                if (onlyAlerts && !(l.contains("➡ na radio") || l.contains("Ikonka:") || l.contains("Odpowiedź z radia")))
+                    continue;
+                lines.add(l);
+            }
+        } catch (Exception e) {
+            return "Nie udało się odczytać: " + e.getMessage();
+        }
+        if (lines.isEmpty()) return onlyAlerts ? "Tego dnia nic nie poszło na radio." : "Pusto.";
+        java.util.Collections.reverse(lines);
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) sb.append(l).append("\n\n");
+        return sb.toString();
+    }
+
+    private static void cleanOld() {
+        try {
+            java.io.File[] f = days(appCtx);
+            for (int i = 14; i < f.length; i++) //noinspection ResultOfMethodCallIgnored
+                f[i].delete();
+        } catch (Exception ignored) {
+        }
+    }
+
     static synchronized void add(String s) {
-        String t = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
+        Date now = new Date();
+        String t = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(now);
         log.addFirst(t + "  " + s);
         while (log.size() > 40) log.removeLast();
+        if (appCtx != null) {
+            try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(
+                    new java.io.File(logDir(appCtx), new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(now) + ".txt"),
+                    true), java.nio.charset.StandardCharsets.UTF_8)) {
+                w.write(t + "  " + s.replace('\n', ' ') + "\n");
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     static synchronized String logText() {
