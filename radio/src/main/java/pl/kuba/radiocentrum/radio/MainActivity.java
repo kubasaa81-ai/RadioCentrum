@@ -343,6 +343,11 @@ public class MainActivity extends Activity {
 
     private void updateSink() {
         Popup.sink = resumed && tab == T_HOME ? homeSink : null;
+        if (resumed && tab == T_HOME) AutoStart.ensureRadio(this);
+    }
+
+    boolean homeVisible() {
+        return resumed && tab == T_HOME;
     }
 
     private void show(int idx) {
@@ -2149,8 +2154,8 @@ public class MainActivity extends Activity {
 
     private String fmLabel() {
         android.content.ComponentName cn = AutoStart.radioApp(this);
-        return "📻 Po starcie włącz radio w tle" + (cn != null ? " (" + appName(cn) + ")" : "")
-                + ", potem Pulpit: " + (Prefs.fmAuto(this) ? "WŁĄCZONE" : "wyłączone");
+        return "📻 Radio w tle po starcie i gdy na Pulpicie nic nie gra" + (cn != null ? " (" + appName(cn) + ")" : "")
+                + ": " + (Prefs.fmAuto(this) ? "WŁĄCZONE" : "wyłączone");
     }
 
     private String aaDelayLabel() {

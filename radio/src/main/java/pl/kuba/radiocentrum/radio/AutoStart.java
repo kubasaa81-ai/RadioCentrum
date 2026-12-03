@@ -138,6 +138,34 @@ final class AutoStart {
         h.postDelayed(() -> backToPulpit(app), pulpitAt + 15000);
     }
 
+    private static long lastEnsure;
+
+    /**
+     * Pulpit na ekranie, a nic nie gra → włącz radio w tle i wróć na Pulpit.
+     * Nie w czasie rozmowy, nie zaraz po starcie (tym zajmuje się run), najwyżej raz na 2 min.
+     */
+    static void ensureRadio(final MainActivity a) {
+        final Context app = a.getApplicationContext();
+        if (!Prefs.fmAuto(app)) return;
+        h.postDelayed(() -> {
+            if (!a.homeVisible()) return;
+            long now = SystemClock.elapsedRealtime();
+            if (lastRun != 0 && now - lastRun < 90 * 1000) return;
+            if (lastEnsure != 0 && now - lastEnsure < 120 * 1000) return;
+            android.media.AudioManager am = (android.media.AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            int mode = am.getMode();
+            if (mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+                    || mode == android.media.AudioManager.MODE_RINGTONE) return;
+            if (am.isMusicActive()) return; // coś gra (radio, muzyka z telefonu, YouTube…)
+            ComponentName cn = radioApp(app);
+            if (cn == null) return;
+            lastEnsure = now;
+            AccWatch.log("Pulpit: nic nie gra – włączam radio w tle");
+            if (launch(app, cn)) h.postDelayed(() -> backToPulpit(app), 2500);
+        }, 3000);
+    }
+
     static String delayLabel(int d) {
         return d == 0 ? "zostań w Android Auto" : "po " + d + " s wróć na Pulpit";
     }
