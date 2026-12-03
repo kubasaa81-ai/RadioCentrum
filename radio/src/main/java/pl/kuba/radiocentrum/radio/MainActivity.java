@@ -304,6 +304,7 @@ public class MainActivity extends Activity {
     private Button tabKeypad, tabCalls, tabContacts;
     private boolean resumed;
     private LinearLayout homeAlert;
+    private String homeKind = "";
     private final Runnable homeAlertHide = () -> {
         if (homeAlert != null) homeAlert.setVisibility(View.GONE);
     };
@@ -311,6 +312,9 @@ public class MainActivity extends Activity {
     /** Ostrzeżenia Yanosika i podpowiedzi biegu – na Pulpicie w polu pod kafelkami (gdy Pulpit jest na ekranie). */
     private final Popup.Sink homeSink = (kind, icon, label, sub, accent, ms) -> {
         if (homeAlert == null || !resumed || tab != T_HOME) return false;
+        // podpowiedź biegu nie zasłania ważniejszego komunikatu, który jeszcze wisi w polu
+        if ("shift".equals(kind) && homeAlert.getVisibility() == View.VISIBLE && !"shift".equals(homeKind)) return true;
+        homeKind = kind;
         homeAlert.removeAllViews();
         homeAlert.setBackground(Ui.round(this, 0xFF111821, 18));
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();

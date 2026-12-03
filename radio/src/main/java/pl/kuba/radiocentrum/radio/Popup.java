@@ -255,10 +255,12 @@ final class Popup {
 
             // Pulpit na ekranie: podpowiedź biegu i ostrzeżenia Yanosika w polu pod kafelkami
             Sink sk = sink;
-            boolean dash = sh != null || "police".equals(kind) || "cam".equals(kind) || "danger".equals(kind);
+            boolean dash = sh != null || "police".equals(kind) || "cam".equals(kind) || "danger".equals(kind)
+                    || "ice".equals(kind);
             if (dash && sk != null) {
                 String sub;
                 if (sh != null) sub = "jedziesz na " + sh[2] + " · " + sh[3] + " obr/min";
+                else if ("ice".equals(kind)) sub = "Na zewnątrz " + text + " – na mostach i w cieniu może być ślisko";
                 else {
                     StringBuilder b = new StringBuilder();
                     if (distM > 0) b.append(distM >= 1000

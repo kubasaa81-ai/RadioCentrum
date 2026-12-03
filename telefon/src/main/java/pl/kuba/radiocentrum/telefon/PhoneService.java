@@ -1107,6 +1107,7 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
             String pkg = sbn.getPackageName();
             if (pkg.equals(getPackageName())) return null;
             if (Yanosik.isYanosik(this, pkg)) return null;
+            if (!isSmsApp(pkg)) return null; // na radio idą tylko SMS-y
             if (sbn.isOngoing()) return null;
             Notification n = sbn.getNotification();
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return null;
@@ -1134,6 +1135,17 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Czy to aplikacja do SMS-ów (domyślna w telefonie albo znana: Wiadomości Samsunga / Google). */
+    private boolean isSmsApp(String pkg) {
+        try {
+            String def = android.provider.Telephony.Sms.getDefaultSmsPackage(this);
+            if (pkg.equals(def)) return true;
+        } catch (Exception ignored) {
+        }
+        return pkg.equals("com.samsung.android.messaging") || pkg.equals("com.google.android.apps.messaging")
+                || pkg.contains(".mms");
     }
 
     private String appLabel(String pkg) {
