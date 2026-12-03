@@ -32,7 +32,7 @@ public class YanOkno extends AccessibilityService {
     private long sentAt;
     private int sentDistM;
     private long lastDistAt;
-    private android.graphics.Rect overlay;
+    private android.graphics.Rect overlay, distRect;
 
     /** Odpowiedź z radia: „kliknij” w okienku Yanosika przycisk potwierdź / odrzuć. */
     String click(boolean yes) {
@@ -139,6 +139,7 @@ public class YanOkno extends AccessibilityService {
     private void scan() {
         lastScan = System.currentTimeMillis();
         List<String> texts = new ArrayList<>();
+        textRects.clear();
         StringBuilder hay = new StringBuilder();
         boolean found = false;
         List<int[]> spans = new ArrayList<>();             // [od, do] tekstów każdego okna Yanosika
@@ -183,13 +184,15 @@ public class YanOkno extends AccessibilityService {
                     && texts.get(i + 1).matches("(?i)(m|km)")) dist = t + " " + texts.get(i + 1);
         }
 
-        // okienko = to okno Yanosika, w którym jest odległość
+        // okienko = to okno Yanosika, w którym jest odległość; distRect = położenie liczby z odległością
+        distRect = null;
         if (dist != null) {
-            for (int k = 0; k < spans.size(); k++) {
+            for (int k = 0; k < spans.size() && distRect == null; k++) {
                 int[] sp = spans.get(k);
                 for (int i = sp[0]; i < sp[1]; i++)
                     if (dist.startsWith(texts.get(i))) {
                         overlay = rects.get(k);
+                        if (i < textRects.size()) distRect = textRects.get(i);
                         break;
                     }
             }
@@ -242,7 +245,7 @@ public class YanOkno extends AccessibilityService {
         lastDistM = distM;
         lastDistAt = now;
         activeKind = "?";
-        Ikony.classify(this, overlay, (kind, text, how) -> {
+        Ikony.classify(this, overlay, distRect, (kind, text, how) -> {
             if (activeKind == null) return; // zdążyło zniknąć
             activeKind = kind;
             Yanosik.add("Ikonka: " + how);
@@ -344,10 +347,17 @@ public class YanOkno extends AccessibilityService {
         return 0;
     }
 
-    private static void walk(AccessibilityNodeInfo n, List<String> texts, StringBuilder hay, int depth, int[] cnt) {
+    private final List<android.graphics.Rect> textRects = new ArrayList<>();
+
+    private void walk(AccessibilityNodeInfo n, List<String> texts, StringBuilder hay, int depth, int[] cnt) {
         if (n == null || depth > 30 || cnt[0]++ > 300) return;
         CharSequence t = n.getText();
-        if (t != null && t.toString().trim().length() > 0) texts.add(t.toString().trim());
+        if (t != null && t.toString().trim().length() > 0) {
+            texts.add(t.toString().trim());
+            android.graphics.Rect rb = new android.graphics.Rect();
+            n.getBoundsInScreen(rb);
+            textRects.add(rb);
+        }
         CharSequence d = n.getContentDescription();
         if (d != null && d.toString().trim().length() > 0) hay.append(d.toString().trim()).append(' ');
         String id = n.getViewIdResourceName();

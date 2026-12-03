@@ -48,7 +48,7 @@ final class Ikony {
     };
 
     static File dir(Context c) {
-        File d = new File(c.getFilesDir(), "ikony");
+        File d = new File(c.getFilesDir(), "ikony2"); // nowe wycinanie – stare ikonki pomijamy
         d.mkdirs();
         return d;
     }
@@ -80,7 +80,7 @@ final class Ikony {
     }
 
     /** Zrzut ekranu → ikonka z okienka (wb = granice okienka Yanosika na ekranie) → rodzaj ostrzeżenia. */
-    static void classify(final YanOkno s, final Rect wb, final Cb cb) {
+    static void classify(final YanOkno s, final Rect wb, final Rect dr, final Cb cb) {
         if (Build.VERSION.SDK_INT < 30 || wb == null || wb.width() < 20) {
             cb.on("danger", "", "brak zrzutu");
             return;
@@ -95,7 +95,7 @@ final class Ikony {
                                 Bitmap hw = Bitmap.wrapHardwareBuffer(r.getHardwareBuffer(), r.getColorSpace());
                                 Bitmap full = hw == null ? null : hw.copy(Bitmap.Config.ARGB_8888, false);
                                 r.getHardwareBuffer().close();
-                                if (full != null) res = analyze(s, full, wb);
+                                if (full != null) res = analyze(s, full, wb, dr);
                             } catch (Throwable e) {
                                 res[2] = "błąd zrzutu: " + e.getMessage();
                             }
@@ -167,40 +167,86 @@ final class Ikony {
 
     /** Wytnij ikonkę, porównaj ze wzorami i nauczonymi, w razie czego zgadnij po kolorze. [kind, text, opis] */
     /** Rozpoznaj i zawsze zapisz zrzut okienka do Pobranych – do porównania z dziennikiem. */
-    private static String[] analyze(Context c, Bitmap full, Rect wb) {
-        String[] r = analyze0(c, full, wb);
+    private static String[] analyze(Context c, Bitmap full, Rect wb, Rect dr) {
+        String[] r = analyze0(c, full, wb, dr);
         String tag = (r[1] == null || r[1].isEmpty() ? r[0] : r[1]).replaceAll("[^\\p{L}0-9]+", "_");
         String f = snapshot(c, full, wb, tag);
         if (f != null) r[2] = r[2] + " · 📸 Pobrane/" + f;
         return r;
     }
 
-    private static String[] analyze0(Context c, Bitmap full, Rect wb) {
-        int[] ci = circle(full, wb);
-        String geo = "okno " + wb.left + "," + wb.top + " " + wb.width() + "×" + wb.height()
-                + (ci == null ? ", kółka nie znalazłem" : ", kółko " + ci[0] + "," + ci[1] + " ⌀" + ci[2]);
-        int cx, cy, side;
-        if (ci != null) {
-            cx = ci[0];
-            cy = ci[1];
-            side = Math.round(ci[2] * 1.11f);
-        } else { // nie znalazłem kółka – stały układ okienka
-            int w = wb.width();
-            cx = wb.centerX();
-            cy = wb.top + Math.round(w * 0.51f);
-            side = Math.round(w * 0.80f);
-        }
-        int half = side / 2;
+    /** Wycinek ekranu: kwadrat o boku 1,11 × średnica kółka, zmniejszony do 64×64 (jak wzory). */
+    private static Bitmap cut(Bitmap full, int cx, int cy, int diam) {
+        int half = Math.round(diam * 1.11f) / 2;
         Rect cr = new Rect(cx - half, cy - half, cx + half, cy + half);
-        if (!cr.intersect(0, 0, full.getWidth(), full.getHeight()) || cr.width() < 10 || cr.height() < 10) {
-            return new String[]{"danger", "", "ikonka poza ekranem"};
+        if (cr.left < 0 || cr.top < 0 || cr.right > full.getWidth() || cr.bottom > full.getHeight() || half < 8)
+            return null;
+        return Bitmap.createScaledBitmap(Bitmap.createBitmap(full, cr.left, cr.top, cr.width(), cr.height()), 64, 64, true);
+    }
+
+    /** Najlepszy wzór dla wycinka: [indeks wzoru, różnica, różnica najbliższego wzoru innego rodzaju]. */
+    private static double[] bestRef(Context c, Bitmap icon) {
+        java.util.List<Object[]> rs = refs(c);
+        int bi = -1;
+        double bd = 1e9;
+        double[] d = new double[rs.size()];
+        for (int k = 0; k < rs.size(); k++) {
+            d[k] = diff(icon, (Bitmap) rs.get(k)[3]);
+            if (d[k] < bd) {
+                bd = d[k];
+                bi = k;
+            }
         }
-        Bitmap icon = Bitmap.createScaledBitmap(Bitmap.createBitmap(full, cr.left, cr.top, cr.width(), cr.height()),
-                64, 64, true);
+        double second = 1e9;
+        if (bi >= 0) {
+            String key = rs.get(bi)[0] + "|" + rs.get(bi)[1];
+            for (int k = 0; k < rs.size(); k++)
+                if (!(rs.get(k)[0] + "|" + rs.get(k)[1]).equals(key) && d[k] < second) second = d[k];
+        }
+        return new double[]{bi, bd, second};
+    }
+
+    private static String[] analyze0(Context c, Bitmap full, Rect wb, Rect dr) {
+        String geo = "okno " + wb.left + "," + wb.top + " " + wb.width() + "×" + wb.height();
+        // kandydaci na położenie ikonki: [cx, cy, średnica]
+        java.util.List<int[]> cand = new java.util.ArrayList<>();
+        int w = wb.width();
+        if (w >= 120 && w <= 260) { // pływające okienko: ikonka zawsze w tym samym miejscu
+            int bcx = wb.centerX(), bcy = wb.top + Math.round(w * 0.515f), bd = Math.round(w * 0.595f);
+            for (int dx = -2; dx <= 2; dx += 2)
+                for (int dy = -4; dy <= 4; dy += 4)
+                    for (int dd = -4; dd <= 4; dd += 4) cand.add(new int[]{bcx + dx, bcy + dy, bd + dd});
+        }
+        if (dr != null && dr.height() > 5) { // inne układy: ikonka nad tekstem z odległością
+            int h = dr.height();
+            for (int k = 0; k <= 8; k++) {
+                int diam = Math.round(h * (1.2f + 0.2f * k));
+                for (float g : new float[]{-0.1f, 0f, 0.15f, 0.3f, 0.5f})
+                    for (float fx : new float[]{-0.1f, 0f, 0.1f})
+                        cand.add(new int[]{dr.centerX() + Math.round(fx * h), dr.top - Math.round(g * h) - diam / 2, diam});
+            }
+        }
+        if (cand.isEmpty()) cand.add(new int[]{wb.centerX(), wb.top + Math.round(w * 0.515f), Math.round(w * 0.595f)});
+
+        Bitmap icon = null;
+        double[] br = {-1, 1e9, 1e9};
+        int[] bc = null;
+        for (int[] k : cand) {
+            Bitmap b = cut(full, k[0], k[1], k[2]);
+            if (b == null) continue;
+            double[] r = bestRef(c, b);
+            if (icon == null || r[1] < br[1]) {
+                br = r;
+                icon = b;
+                bc = k;
+            }
+        }
+        if (icon == null) return new String[]{"danger", "", "ikonka poza ekranem · " + geo};
+        geo += ", ikonka " + bc[0] + "," + bc[1] + " ⌀" + bc[2];
         int hue = hue(icon);
         String col = hue < 0 ? (lightGrey(icon) ? "szara" : "brak") : colorName(hue);
 
-        // 1) Twoje nauczone ikonki (mają pierwszeństwo)
+        // 1) Twoje nauczone ikonki (mają pierwszeństwo przy wyraźnym podobieństwie)
         File best = null;
         double bestD = 1e9, nearAny = 1e9;
         for (File f : files(c)) {
@@ -213,28 +259,18 @@ final class Ikony {
                 best = f;
             }
         }
-        // 2) wbudowane wzory z menu zgłoszeń Yanosika
-        Object[] bestRef = null;
-        double refD = 1e9;
-        for (Object[] r : refs(c)) {
-            double d = diff(icon, (Bitmap) r[3]);
-            if (d < refD) {
-                refD = d;
-                bestRef = r;
-            }
-        }
-        // nieznaną ikonkę zapisz do nauczenia
-        if (nearAny > 18 && refD > 15) {
-            save(c, icon, col);
-        }
+        Object[] bestRef = br[0] >= 0 ? refs(c).get((int) br[0]) : null;
+        double refD = br[1];
+        boolean refOk = bestRef != null && (refD < 10 || (refD < 22 && br[2] - refD >= 6));
+        if (nearAny > 12 && !refOk) save(c, icon, col); // nieznana – do nauczenia
 
-        if (best != null && bestD < 22 && bestD <= refD) {
+        if (best != null && bestD < 12 && bestD <= refD) {
             String[] l = LABELS[labelIndex(c, best)];
             return new String[]{l[1], l[2], "nauczona: " + l[0] + String.format(Locale.US, " (różnica %.0f)", bestD) + " · " + geo};
         }
-        if (bestRef != null && refD < 15) {
+        if (refOk) {
             return new String[]{(String) bestRef[0], (String) bestRef[1],
-                    "wzór: " + bestRef[2] + String.format(Locale.US, " (różnica %.0f)", refD) + " · " + geo};
+                    "wzór: " + bestRef[2] + String.format(Locale.US, " (różnica %.0f, następny %.0f)", refD, br[2]) + " · " + geo};
         }
         // 3) kolory jak w menu zgłoszeń Yanosika
         String how = "kolor " + col + (bestRef == null ? "" : String.format(Locale.US,
@@ -304,13 +340,17 @@ final class Ikony {
         Bitmap x = a.getWidth() == 24 ? a : Bitmap.createScaledBitmap(a, 24, 24, true);
         Bitmap y = b.getWidth() == 24 ? b : Bitmap.createScaledBitmap(b, 24, 24, true);
         long sum = 0;
+        int n = 0;
         for (int i = 0; i < 24; i++)
             for (int j = 0; j < 24; j++) {
+                float di = i - 11.5f, dj = j - 11.5f;
+                if (di * di + dj * dj > 121) continue; // tylko kółko – bez rogów i czerwonego łuku
+                n++;
                 int p = x.getPixel(i, j), q = y.getPixel(i, j);
                 sum += Math.abs(Color.red(p) - Color.red(q)) + Math.abs(Color.green(p) - Color.green(q))
                         + Math.abs(Color.blue(p) - Color.blue(q));
             }
-        return sum / (24.0 * 24 * 3);
+        return sum / (n * 3.0);
     }
 
     /** Dominujący odcień nasyconych pikseli w środku ikonki (−1 = brak koloru). */
