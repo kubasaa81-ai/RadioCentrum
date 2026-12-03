@@ -245,10 +245,26 @@ public class YanOkno extends AccessibilityService {
         lastDistM = distM;
         lastDistAt = now;
         activeKind = "?";
+        classifyNow(d, distM, false);
+    }
+
+    /** Rozpoznaj ikonkę; gdy wyszło tylko „po kolorze” (np. ikonki się przenikały) – spróbuj jeszcze raz po 1,5 s. */
+    private void classifyNow(final String d, final int distM, final boolean retry) {
         Ikony.classify(this, overlay, distRect, (kind, text, how) -> {
             if (activeKind == null) return; // zdążyło zniknąć
+            if (!retry && how.startsWith("kolor")) {
+                Yanosik.add("Ikonka niepewna (" + how.split(" · ")[0] + ") – sprawdzam ponownie za 1,5 s");
+                h.postDelayed(() -> {
+                    if (activeKind != null) classifyNow(d, distM, true);
+                }, 1500);
+                return;
+            }
             activeKind = kind;
             Yanosik.add("Ikonka: " + how);
+            if ("ignore".equals(kind)) {
+                Yanosik.add("Pomijam – to reklama/punkt (np. stacja, sklep), nie ostrzeżenie");
+                return;
+            }
             if (Yanosik.recentAlert(kind, 30000)) return; // przyszło już z powiadomienia
             long tn = System.currentTimeMillis();
             if (kind.equals(sentKind) && tn - sentAt < 120000 && distM > 0 && distM <= sentDistM + 300) {

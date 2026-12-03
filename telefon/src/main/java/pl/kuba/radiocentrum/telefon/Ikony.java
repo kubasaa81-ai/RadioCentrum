@@ -45,6 +45,7 @@ final class Ikony {
             {"🦌 Zwierzę na drodze", "danger", "zwierzę"},
             {"⚠ Przeszkoda / zagrożenie", "danger", "przeszkoda"},
             {"❓ Inne", "danger", ""},
+            {"🚫 Reklama / punkt – pomijaj", "ignore", "reklama"},
     };
 
     static File dir(Context c) {
