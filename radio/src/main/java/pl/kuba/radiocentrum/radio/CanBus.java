@@ -479,7 +479,7 @@ final class CanBus {
         return app.getSharedPreferences("rc_can", Context.MODE_PRIVATE);
     }
 
-    /** Uczy się średniego spalania z ubytku paliwa na przejechanych km (tankowanie zeruje pomiar). */
+    /** Uczy się średniego spalania z ubytku paliwa – odświeża co 50 km (tankowanie zeruje pomiar). */
     private static void learn(int fuel, int km) {
         if (app == null || fuel < 0 || km < 0) return;
         SharedPreferences sp = p();
@@ -489,12 +489,18 @@ final class CanBus {
             return;
         }
         int dKm = km - bKm, dF = bFuel - fuel;
-        if (dKm >= 60 && dF >= 3) {
+        if (dKm >= 50) {
+            if (dF < 2) { // czujnik paliwa jeszcze się nie ruszył – licz dalej od tego samego miejsca
+                if (dKm > 150) sp.edit().putInt("baseKm", km).putInt("baseFuel", fuel).apply();
+                return;
+            }
             float c = dF * 100f / dKm;
             if (c > 3 && c < 20) {
                 float old = sp.getFloat("cons", 0);
                 float nw = old > 0 ? (old + c) / 2f : c;
                 sp.edit().putFloat("cons", nw).putInt("baseKm", km).putInt("baseFuel", fuel).apply();
+            } else {
+                sp.edit().putInt("baseKm", km).putInt("baseFuel", fuel).apply(); // dziwny odczyt – zacznij od nowa
             }
         }
     }
@@ -527,7 +533,7 @@ final class CanBus {
     static String info() {
         return "⛽ " + fuelText() + " · zasięg " + rangeText() + "\n"
                 + String.format(Locale.US, "Spalanie: %.1f l/100 km", consumption())
-                + (consLearned() ? " (wyliczone z Twojej jazdy)" : " (domyślne – wyliczy się samo po ok. 60 km)")
+                + (consLearned() ? " (wyliczone z Twojej jazdy)" : " (domyślne – wyliczy się samo po 50 km)")
                 + "\nPrzebieg: " + (mileageKm < 0 ? "–" : mileageKm + " km") + "\nCAN: " + status;
     }
 }
