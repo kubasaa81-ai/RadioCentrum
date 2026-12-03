@@ -479,30 +479,33 @@ final class CanBus {
         return app.getSharedPreferences("rc_can", Context.MODE_PRIVATE);
     }
 
-    /** Uczy się średniego spalania z ubytku paliwa – odświeża co 50 km (tankowanie zeruje pomiar). */
+    /**
+     * Uczy się średniego spalania z ubytku paliwa – odświeża co 10 km.
+     * Liczy od ostatniego tankowania (czujnik podaje pełne litry, więc im dłuższy odcinek, tym dokładniej):
+     * na początku wynik waży mało i miesza się z poprzednią średnią, po 100 km liczy się już tylko bieżący bak.
+     */
     private static void learn(int fuel, int km) {
         if (app == null || fuel < 0 || km < 0) return;
         SharedPreferences sp = p();
         int bKm = sp.getInt("baseKm", -1), bFuel = sp.getInt("baseFuel", -1);
-        if (bKm < 0 || km < bKm || fuel > bFuel + 3) {
-            sp.edit().putInt("baseKm", km).putInt("baseFuel", fuel).apply();
+        if (bKm < 0 || km < bKm || fuel > bFuel + 3) { // pierwszy raz albo tankowanie – nowy pomiar
+            sp.edit().putInt("baseKm", km).putInt("baseFuel", fuel).putInt("updKm", km)
+                    .putFloat("consPrev", sp.getFloat("cons", 0)).apply();
             return;
         }
+        int updKm = sp.getInt("updKm", bKm);
+        if (km - updKm < 10) return; // co 10 km
         int dKm = km - bKm, dF = bFuel - fuel;
-        if (dKm >= 50) {
-            if (dF < 2) { // czujnik paliwa jeszcze się nie ruszył – licz dalej od tego samego miejsca
-                if (dKm > 150) sp.edit().putInt("baseKm", km).putInt("baseFuel", fuel).apply();
-                return;
-            }
+        SharedPreferences.Editor e = sp.edit().putInt("updKm", km);
+        if (dF >= 1) {
             float c = dF * 100f / dKm;
             if (c > 3 && c < 20) {
-                float old = sp.getFloat("cons", 0);
-                float nw = old > 0 ? (old + c) / 2f : c;
-                sp.edit().putFloat("cons", nw).putInt("baseKm", km).putInt("baseFuel", fuel).apply();
-            } else {
-                sp.edit().putInt("baseKm", km).putInt("baseFuel", fuel).apply(); // dziwny odczyt – zacznij od nowa
+                float prev = sp.getFloat("consPrev", 0);
+                float w = Math.min(1f, dKm / 100f);
+                e.putFloat("cons", prev > 0 ? prev * (1 - w) + c * w : c);
             }
         }
+        e.apply();
     }
 
     /** Średnie spalanie l/100 km: wyliczone z jazdy albo domyślne 7,5. */
@@ -533,7 +536,7 @@ final class CanBus {
     static String info() {
         return "⛽ " + fuelText() + " · zasięg " + rangeText() + "\n"
                 + String.format(Locale.US, "Spalanie: %.1f l/100 km", consumption())
-                + (consLearned() ? " (wyliczone z Twojej jazdy)" : " (domyślne – wyliczy się samo po 50 km)")
+                + (consLearned() ? " (wyliczone z Twojej jazdy)" : " (domyślne – wyliczy się samo w trakcie jazdy, odświeża co 10 km)")
                 + "\nPrzebieg: " + (mileageKm < 0 ? "–" : mileageKm + " km") + "\nCAN: " + status;
     }
 }
