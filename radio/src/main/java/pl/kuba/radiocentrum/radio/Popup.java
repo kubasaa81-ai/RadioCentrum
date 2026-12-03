@@ -187,8 +187,37 @@ final class Popup {
 
     static volatile Sink sink;
 
+    // „Możliwa śliskość” idzie tylko do pola na Pulpicie. Jeśli Pulpitu teraz nie widać,
+    // czeka (do 15 min) i pokazuje się, gdy tylko wrócisz na Pulpit.
+    private static String iceText;
+    private static long iceAt;
+
+    static void flushPending() {
+        if (app == null) return;
+        h.post(() -> {
+            if (iceText == null) return;
+            if (System.currentTimeMillis() - iceAt > 15 * 60_000L) {
+                iceText = null;
+                return;
+            }
+            Sink sk = sink;
+            if (sk == null) return;
+            if (sk.show("ice", "❄", "MOŻLIWA ŚLISKOŚĆ",
+                    "Na zewnątrz " + iceText + " – na mostach i w cieniu może być ślisko", 0xFF29B6F6, 30000)) {
+                iceText = null;
+                beep("ice");
+            }
+        });
+    }
+
     static void showAlert(Context c, String kind, String text, int distM) {
         app = c.getApplicationContext();
+        if ("ice".equals(kind)) {
+            iceText = text;
+            iceAt = System.currentTimeMillis();
+            flushPending();
+            return;
+        }
         h.post(() -> {
             if ("shift".equals(kind) && alertView != null && !"shift".equals(alertKind)) return; // nie zasłaniaj ważniejszego
             beep(kind);

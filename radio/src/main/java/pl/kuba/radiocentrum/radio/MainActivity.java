@@ -347,7 +347,10 @@ public class MainActivity extends Activity {
 
     private void updateSink() {
         Popup.sink = resumed && tab == T_HOME ? homeSink : null;
-        if (resumed && tab == T_HOME) AutoStart.ensureRadio(this);
+        if (resumed && tab == T_HOME) {
+            Popup.flushPending(); // np. „możliwa śliskość”, która przyszła, gdy Pulpitu nie było widać
+            AutoStart.ensureRadio(this);
+        }
     }
 
     boolean homeVisible() {
