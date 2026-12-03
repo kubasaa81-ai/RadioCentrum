@@ -2324,6 +2324,7 @@ public class MainActivity extends Activity {
                 + "\n" + Mowa.info(this)
                 + "\n" + RadioService.btInfo
                 + "\n" + RadioService.wifiInfo
+                + "\n" + Net.info()
                 + "\nZapisany kod Wi-Fi: " + (Prefs.code(this).isEmpty() ? "brak" : Prefs.code(this))
                 + "\n" + LightSensor.info(this)
                 + "\n" + Fotoradary.info + "\n" + Pogoda.info()

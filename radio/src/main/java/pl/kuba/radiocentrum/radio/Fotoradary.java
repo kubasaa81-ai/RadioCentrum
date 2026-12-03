@@ -180,6 +180,7 @@ final class Fotoradary {
     }
 
     private static void fetch(final Context c, final double lat, final double lon) {
+        if (Net.offline()) return; // brak internetu – spróbujemy, gdy wróci
         fetching = true;
         fetchLat = lat;
         fetchLon = lon;

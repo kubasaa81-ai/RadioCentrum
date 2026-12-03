@@ -192,6 +192,14 @@ final class Popup {
     private static String iceText;
     private static long iceAt;
 
+    /** Krótki komunikat tylko w polu na Pulpicie (np. stan internetu). Gdy Pulpitu nie widać – pomijamy. */
+    static void status(String icon, String label, String sub, int accent, long ms) {
+        h.post(() -> {
+            Sink sk = sink;
+            if (sk != null) sk.show("status", icon, label, sub, accent, ms);
+        });
+    }
+
     static void flushPending() {
         if (app == null) return;
         h.post(() -> {

@@ -76,7 +76,8 @@ final class Pogoda {
         fetching = true;
         new Thread(() -> {
             try {
-                if (!fetch(lat, lon)) {
+                // bez internetu w radiu nie próbuj pobierać – zapytaj od razu telefon
+                if (Net.offline() || !fetch(lat, lon)) {
                     RadioService.sendToPhone(J.obj("t", "weather", "lat", lat, "lon", lon));
                 }
             } finally {

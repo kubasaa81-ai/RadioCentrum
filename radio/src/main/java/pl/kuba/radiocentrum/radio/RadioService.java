@@ -100,6 +100,7 @@ public class RadioService extends Service implements Link.Handler {
         Mowa.init(this);
         Fotoradary.load(this);
         Fotoradary.start(this);
+        Net.start(this);
         // start radia: Android Auto (ZLink), potem Pulpit
         AutoStart.run(this);
         AccWatch.start(this); // zgaszenie / włączenie zapłonu → Yanosik

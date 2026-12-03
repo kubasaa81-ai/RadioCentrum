@@ -1,0 +1,168 @@
+package pl.kuba.radiocentrum.radio;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * Czy radio ma naprawdę internet. Samo „połączono z Wi-Fi” nie wystarcza – sieć może być bez internetu
+ * (np. telefon bez danych). Po każdej zmianie sieci i co jakiś czas sprawdzamy prawdziwe połączenie.
+ * Pobieranie (pogoda, fotoradary, aktualizacje) rusza tylko, gdy internet jest.
+ */
+final class Net {
+    private Net() {
+    }
+
+    /** null = jeszcze nie wiadomo, TRUE = jest internet, FALSE = brak internetu. */
+    static volatile Boolean online;
+    static volatile boolean wifi;
+    static volatile String ssid = "";
+    static volatile long checkedAt;
+
+    private static Context app;
+    private static final Handler h = new Handler(Looper.getMainLooper());
+    private static volatile boolean checking;
+    private static boolean started;
+
+    /** Brak internetu na pewno (sprawdzone). Gdy nie wiadomo – próbujemy normalnie. */
+    static boolean offline() {
+        return Boolean.FALSE.equals(online);
+    }
+
+    static void start(Context c) {
+        if (started) return;
+        started = true;
+        app = c.getApplicationContext();
+        IntentFilter f = new IntentFilter();
+        f.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
+        f.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
+        try {
+            app.registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent i) {
+                    soon(3000);
+                }
+            }, f);
+        } catch (Exception ignored) {
+        }
+        soon(2000);
+        h.postDelayed(periodic, 60000);
+    }
+
+    private static final Runnable later = Net::check;
+
+    private static final Runnable periodic = new Runnable() {
+        @Override
+        public void run() {
+            // bez internetu – sprawdzaj co minutę, z internetem – co 5 minut
+            long every = Boolean.TRUE.equals(online) ? 5 * 60000L : 60000L;
+            if (System.currentTimeMillis() - checkedAt >= every - 1000) check();
+            h.postDelayed(this, 60000);
+        }
+    };
+
+    /** Sprawdź za chwilę (po zmianie sieci – zbiera kilka zdarzeń w jedno). */
+    static void soon(long ms) {
+        h.removeCallbacks(later);
+        h.postDelayed(later, ms);
+    }
+
+    /** Sprawdź teraz (w tle). */
+    static void check() {
+        if (app == null || checking) return;
+        checking = true;
+        new Thread(() -> {
+            try {
+                readWifi();
+                boolean net = anyNetwork();
+                boolean ok = net && reach("https://www.google.com/generate_204")
+                        || net && reach("https://cloudflare.com/cdn-cgi/trace")
+                        || net && reach("http://connectivitycheck.gstatic.com/generate_204");
+                Boolean before = online;
+                online = ok;
+                checkedAt = System.currentTimeMillis();
+                if (before == null || before != ok) h.post(() -> changed(before, ok));
+            } finally {
+                checking = false;
+            }
+        }, "rc-net").start();
+    }
+
+    private static void changed(Boolean before, boolean ok) {
+        String where = wifi ? "Wi-Fi" + (ssid.isEmpty() ? "" : " „" + ssid + "”") : "sieć";
+        if (ok) {
+            Pogoda.refresh(); // pobierz od razu to, co czekało
+            if (Boolean.FALSE.equals(before)) {
+                Popup.status("🌐", "INTERNET JEST", where + " – można pobierać", 0xFF43A047, 6000);
+            }
+        } else if (wifi) {
+            Popup.status("📶", "BRAK INTERNETU", where + " połączone, ale bez internetu – nic nie pobieram",
+                    Ui.RED, 10000);
+        }
+        Store.changed();
+    }
+
+    private static void readWifi() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo ni = cm == null ? null : cm.getNetworkInfo(ConnectivityManager.TYPE_WIFI);
+            wifi = ni != null && ni.isConnected();
+            String s = "";
+            if (wifi) {
+                WifiManager wm = (WifiManager) app.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                WifiInfo wi = wm == null ? null : wm.getConnectionInfo();
+                if (wi != null && wi.getSSID() != null) s = wi.getSSID().replace("\"", "");
+                if ("<unknown ssid>".equals(s)) s = "";
+            }
+            ssid = s;
+        } catch (Exception e) {
+            wifi = false;
+            ssid = "";
+        }
+    }
+
+    private static boolean anyNetwork() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Exception e) {
+            return true; // nie wiadomo – i tak spróbuj
+        }
+    }
+
+    private static boolean reach(String url) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            int code = c.getResponseCode();
+            return code == 204 || code == 200;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** Linijka do Ustawień. */
+    static String info() {
+        String w = wifi ? "Wi-Fi" + (ssid.isEmpty() ? "" : " „" + ssid + "”") : "Wi-Fi: nie połączone";
+        String s = online == null ? "sprawdzam…" : online ? "✅ internet jest" : "❌ BRAK internetu";
+        long ago = checkedAt == 0 ? -1 : (System.currentTimeMillis() - checkedAt) / 1000;
+        return "Internet: " + w + " – " + s + (ago >= 0 ? " (sprawdzono " + ago + " s temu)" : "");
+    }
+}
