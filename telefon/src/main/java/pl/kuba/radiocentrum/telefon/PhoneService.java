@@ -649,11 +649,10 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
             } catch (Exception ignored) {
             }
             name = name.replace("/", "_");
-            if (size > 60L * 1024 * 1024) {
-                phoneToast("Plik za duży (ponad 60 MB)");
-                return;
-            }
-            phoneToast("📤 Wysyłam do radia: " + name);
+            // bez limitu wielkości – plik idzie kawałkami, więc nawet duży nie zapcha pamięci
+            phoneToast(size > 60L * 1024 * 1024
+                    ? "📤 Wysyłam do radia: " + name + " (" + (size / (1024 * 1024)) + " MB – to potrwa kilka minut, postęp w powiadomieniu)"
+                    : "📤 Wysyłam do radia: " + name);
             ulName = name;
             ulSize = size;
             ulSent = 0;

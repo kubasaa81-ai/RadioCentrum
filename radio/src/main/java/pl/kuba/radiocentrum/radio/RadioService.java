@@ -362,6 +362,13 @@ public class RadioService extends Service implements Link.Handler {
                 case "file_begin": {
                     java.io.File dir = downloadsDir();
                     dir.mkdirs();
+                    long need = m.optLong("size", -1);
+                    if (need > 0 && dir.getUsableSpace() < need + 50L * 1024 * 1024) {
+                        incoming.remove(name);
+                        sendNow(J.obj("t", "toast", "text", "Za mało miejsca w radiu na " + name + " ("
+                                + (need / (1024 * 1024)) + " MB, wolne " + (dir.getUsableSpace() / (1024 * 1024)) + " MB)"));
+                        break;
+                    }
                     java.io.File f = new java.io.File(dir, name);
                     java.io.OutputStream old = incoming.remove(name);
                     if (old != null) old.close();
@@ -375,7 +382,8 @@ public class RadioService extends Service implements Link.Handler {
                 }
                 default: {
                     java.io.OutputStream out = incoming.remove(name);
-                    if (out != null) out.close();
+                    if (out == null) break; // odrzucony (np. brak miejsca) – już o tym napisaliśmy
+                    out.close();
                     long got = new java.io.File(downloadsDir(), name).length();
                     sendNow(J.obj("t", "file_saved", "name", name, "size", got)); // potwierdzenie z rozmiarem
                     final String msg = "✅ Odebrano z telefonu: Pobrane/" + name;
@@ -407,10 +415,6 @@ public class RadioService extends Service implements Link.Handler {
         java.io.File f = new java.io.File(downloadsDir(), name);
         if (!f.isFile()) {
             sendNow(J.obj("t", "toast", "text", "Nie ma takiego pliku: " + name));
-            return;
-        }
-        if (f.length() > 60L * 1024 * 1024) {
-            sendNow(J.obj("t", "toast", "text", "Plik za duży (ponad 60 MB) na przesyłanie przez Bluetooth"));
             return;
         }
         if (!sendNow(J.obj("t", "file_begin", "name", name, "size", f.length()))) return;
