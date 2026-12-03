@@ -193,17 +193,39 @@ final class Popup {
     private static long iceAt;
 
     /** Krótki komunikat tylko w polu na Pulpicie (np. stan internetu). Gdy Pulpitu nie widać – pomijamy. */
+    private static String[] stPending;
+    private static int stAccent;
+    private static long stMs, stAt;
+
     static void status(String icon, String label, String sub, int accent, long ms) {
         h.post(() -> {
-            Sink sk = sink;
-            if (sk != null) sk.show("status", icon, label, sub, accent, ms);
+            stPending = new String[]{icon, label, sub};
+            stAccent = accent;
+            stMs = ms;
+            stAt = System.currentTimeMillis();
+            flushStatus();
         });
+    }
+
+    /** Komunikat o internecie: gdy Pulpitu nie widać – czeka do 5 min i pokazuje się po powrocie na Pulpit. */
+    private static void flushStatus() {
+        String[] p = stPending;
+        if (p == null) return;
+        if (System.currentTimeMillis() - stAt > 5 * 60000L) {
+            stPending = null;
+            return;
+        }
+        Sink sk = sink;
+        if (sk != null && sk.show("status", p[0], p[1], p[2], stAccent, stMs)) stPending = null;
     }
 
     static void flushPending() {
         if (app == null) return;
         h.post(() -> {
-            if (iceText == null) return;
+            if (iceText == null) {
+                flushStatus();
+                return;
+            }
             if (System.currentTimeMillis() - iceAt > 15 * 60_000L) {
                 iceText = null;
                 return;

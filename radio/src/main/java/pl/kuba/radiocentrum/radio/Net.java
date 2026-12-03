@@ -32,6 +32,9 @@ final class Net {
     private static Context app;
     private static final Handler h = new Handler(Looper.getMainLooper());
     private static volatile boolean checking;
+    /** Pokaż wynik na Pulpicie (po starcie radia i po każdym nowym połączeniu z Wi-Fi). */
+    private static volatile boolean announce = true;
+    private static boolean lastWifi;
     private static boolean started;
 
     /** Brak internetu na pewno (sprawdzone). Gdy nie wiadomo – próbujemy normalnie. */
@@ -84,6 +87,8 @@ final class Net {
         new Thread(() -> {
             try {
                 readWifi();
+                if (wifi && !lastWifi) announce = true; // nowe połączenie z Wi-Fi
+                lastWifi = wifi;
                 boolean net = anyNetwork();
                 boolean ok = net && reach("https://www.google.com/generate_204")
                         || net && reach("https://cloudflare.com/cdn-cgi/trace")
@@ -91,7 +96,9 @@ final class Net {
                 Boolean before = online;
                 online = ok;
                 checkedAt = System.currentTimeMillis();
-                if (before == null || before != ok) h.post(() -> changed(before, ok));
+                boolean say = announce || before == null || before != ok;
+                announce = false;
+                if (say) h.post(() -> changed(before, ok));
             } finally {
                 checking = false;
             }
@@ -101,10 +108,8 @@ final class Net {
     private static void changed(Boolean before, boolean ok) {
         String where = wifi ? "Wi-Fi" + (ssid.isEmpty() ? "" : " „" + ssid + "”") : "sieć";
         if (ok) {
-            Pogoda.refresh(); // pobierz od razu to, co czekało
-            if (Boolean.FALSE.equals(before)) {
-                Popup.status("🌐", "INTERNET JEST", where + " – można pobierać", 0xFF43A047, 6000);
-            }
+            if (!Boolean.TRUE.equals(before)) Pogoda.refresh(); // pobierz od razu to, co czekało
+            Popup.status("🌐", "INTERNET JEST", where + " – internet działa", 0xFF43A047, 6000);
         } else if (wifi) {
             Popup.status("📶", "BRAK INTERNETU", where + " połączone, ale bez internetu – nic nie pobieram",
                     Ui.RED, 10000);
@@ -156,6 +161,18 @@ final class Net {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    /** Krótko na Pulpit. */
+    static String shortInfo() {
+        if (!wifi && !Boolean.TRUE.equals(online)) return "📶 Wi-Fi: brak połączenia";
+        String w = wifi ? "Wi-Fi" + (ssid.isEmpty() ? "" : " „" + ssid + "”") : "Sieć";
+        return online == null ? "🌐 " + w + " – sprawdzam internet…"
+                : online ? "🌐 " + w + " – internet jest" : "❌ " + w + " – BRAK internetu";
+    }
+
+    static int shortColor() {
+        return Boolean.TRUE.equals(online) ? 0xFF81C784 : online == null ? 0xFFB0BEC5 : 0xFFEF9A9A;
     }
 
     /** Linijka do Ustawień. */

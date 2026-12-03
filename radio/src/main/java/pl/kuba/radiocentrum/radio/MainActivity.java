@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     private android.webkit.WebView mapView;
     private android.location.LocationListener locListener;
     private int shownCams = -1;
-    private TextView carText, homeStatus, homeLast;
+    private TextView carText, homeStatus, homeLast, homeNet;
     private TextView[] dataVals;
     private final Runnable lightPoll = new Runnable() {
         @Override
@@ -377,7 +377,7 @@ public class MainActivity extends Activity {
         letterCol = null;
         dialDisplay = dialName = settingsInfo = null;
         carView = null;
-        carText = homeStatus = homeLast = null;
+        carText = homeStatus = homeLast = homeNet = null;
         dataVals = null;
         stopLocation();
         shownCams = -1;
@@ -442,6 +442,10 @@ public class MainActivity extends Activity {
             status.append("   ⚠ Zezwól na okienka (⚙ Ustawienia)");
         }
         if (settingsInfo != null) settingsInfo.setText(settingsText());
+        if (homeNet != null) {
+            homeNet.setText(Net.shortInfo());
+            homeNet.setTextColor(Net.shortColor());
+        }
         if (homeStatus != null) {
             homeStatus.setText(Store.linkKind != null ? "● Telefon połączony (" + Store.linkKind + ")" : "● Telefon niepołączony");
             homeStatus.setTextColor(Store.linkKind != null ? 0xFF81C784 : 0xFFEF9A9A);
@@ -1139,6 +1143,10 @@ public class MainActivity extends Activity {
         homeStatus = Ui.text(this, "", 17, Ui.WHITE, true);
         homeStatus.setPadding(0, Ui.dp(this, 6), 0, 0);
         left.addView(homeStatus);
+        homeNet = Ui.text(this, "", 16, Ui.WHITE, true);
+        homeNet.setMaxLines(1);
+        homeNet.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        left.addView(homeNet);
         homeLast = Ui.text(this, "", 16, 0xFFE0E0E0, false);
         homeLast.setMaxLines(3);
         homeLast.setEllipsize(android.text.TextUtils.TruncateAt.END);
