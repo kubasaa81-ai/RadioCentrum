@@ -241,6 +241,11 @@ final class Popup {
     }
 
     static void showAlert(Context c, String kind, String text, int distM) {
+        showAlert(c, kind, text, distM, "");
+    }
+
+    /** label – gotowy napis (np. z Waze: „Ubytek nawierzchni”); pusty = napis dobrany po rodzaju. */
+    static void showAlert(Context c, String kind, String text, int distM, String wazeLabel) {
         app = c.getApplicationContext();
         if ("ice".equals(kind)) {
             iceText = text;
@@ -292,6 +297,10 @@ final class Popup {
                         : low.matches(".*(suszark|laser|ręczn|reczn|mobiln).*") ? "POMIAR PRĘDKOŚCI"
                         : "FOTORADAR";
                 accent = Ui.ORANGE;
+            } else if ("info".equals(kind)) {
+                icon = "⚠";
+                label = "UWAGA";
+                accent = 0xFFFFC107;
             } else {
                 icon = "⚠";
                 label = low.matches(".*(wypadek|kolizj).*") ? "WYPADEK"
@@ -302,6 +311,9 @@ final class Popup {
                         : low.matches(".*(przeszkod).*") ? "PRZESZKODA"
                         : "UWAGA NA DRODZE";
                 accent = Ui.RED;
+            }
+            if (wazeLabel != null && !wazeLabel.trim().isEmpty() && !"cam".equals(kind) && !"police".equals(kind)) {
+                label = wazeLabel.trim().toUpperCase(java.util.Locale.ROOT); // dokładnie to, co napisał Waze
             }
             boolean road = !"hand".equals(kind) && !kind.startsWith("batt") && !"ice".equals(kind) && !"shift".equals(kind)
                     && !"belt".equals(kind);
@@ -315,7 +327,7 @@ final class Popup {
             // Pulpit na ekranie: podpowiedź biegu i ostrzeżenia Yanosika w polu pod kafelkami
             Sink sk = sink;
             boolean dash = sh != null || "police".equals(kind) || "cam".equals(kind) || "danger".equals(kind)
-                    || "ice".equals(kind);
+                    || "ice".equals(kind) || "info".equals(kind);
             if (dash && sk != null) {
                 String sub;
                 if (sh != null) sub = "jedziesz na " + sh[2] + " · " + sh[3] + " obr/min";

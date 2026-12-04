@@ -138,6 +138,7 @@ public class YanOkno extends AccessibilityService {
     /** Przegląda wszystkie okna Yanosika na ekranie i szuka ostrzeżenia z odległością. */
     private void scan() {
         lastScan = System.currentTimeMillis();
+        idText.clear();
         List<String> texts = new ArrayList<>();
         textRects.clear();
         StringBuilder hay = new StringBuilder();
@@ -202,7 +203,8 @@ public class YanOkno extends AccessibilityService {
         String ids = hay.toString();
         if (Yanosik.WAZE) {
             wazeLog(dump, ids);
-            return; // test Waze: tylko zapisujemy, nic nie idzie na radio
+            wazeAlerts();
+            return;
         }
         String sig = dump + " #" + ids;
         if (!sig.equals(lastDump)) {
@@ -253,6 +255,51 @@ public class YanOkno extends AccessibilityService {
     }
 
     private long wazeShotAt;
+    private final java.util.Map<String, Long> wazeSent = new java.util.HashMap<>();
+
+    /**
+     * Waze pisze ostrzeżenia słowami:
+     *  - duże okno zgłoszenia: „Zator” / „1.1 km stąd” / „Piotrkowska, Łódź”,
+     *  - pasek na dole: „Progi zwalniające za 30 m”.
+     * Każde nowe ostrzeżenie idzie raz na radio (to samo – ponownie dopiero po 3 min).
+     */
+    private void wazeAlerts() {
+        String l1 = idText.get("genTakeOverLine1"), l2 = idText.get("genTakeOverLine2");
+        String ins = idText.get("INSIGHT_TITLE");
+        if (l1 != null && l2 != null && l2.matches("(?s).*\\d.*")) {
+            wazeSend(l1.trim(), distOf(l2), idText.get("genTakeOverLine3"));
+        }
+        if (ins != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(?i)^(.+?)\\s+za\\s+(\\d+(?:[.,]\\d+)?\\s*k?m)\\b.*$").matcher(ins.trim());
+            if (m.matches()) wazeSend(m.group(1).trim(), distOf(m.group(2)), null);
+        }
+    }
+
+    private static int distOf(String s) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b").matcher(s);
+        if (!m.find()) return -1;
+        double v = Double.parseDouble(m.group(1).replace(',', '.'));
+        return (int) Math.round("km".equals(m.group(2)) ? v * 1000 : v);
+    }
+
+    private void wazeSend(String what, int distM, String where) {
+        String low = what.toLowerCase(Locale.ROOT);
+        long now = System.currentTimeMillis();
+        Long at = wazeSent.get(low);
+        if (at != null && now - at < 3 * 60000L) return;
+        wazeSent.put(low, now);
+        String kind = low.matches(".*(policj|patrol|kontrol|radiow|nieoznak|inspekc).*") ? "police"
+                : low.matches(".*(fotoradar|radar|kamer|pomiar|odcink).*") ? "cam"
+                : low.matches(".*(prog|strefa szkol|połączenie pas|polaczenie pas|przejście|przejscie|rondo|zwęż|zwez).*") ? "info"
+                : "danger";
+        String txt = (where == null ? "" : where) + (distM > 0 ? " · " + distM + " m" : "");
+        Yanosik.add("➡ na radio (Waze): " + what + (distM > 0 ? " za " + distM + " m" : "") + "  [" + kind + "]");
+        PhoneService ps = PhoneService.instance;
+        if (ps != null && ps.isConnected()) {
+            ps.sendRaw(J.obj("t", "alert", "kind", kind, "title", what, "text", txt, "distM", distM, "label", what));
+        }
+    }
 
     /**
      * TEST Waze: zapisuje do dziennika, co Waze ma na ekranie. Liczby (odległości, godziny) nie liczą się
@@ -395,8 +442,16 @@ public class YanOkno extends AccessibilityService {
 
     private final List<android.graphics.Rect> textRects = new ArrayList<>();
 
+    /** Teksty z wybranych pól Waze (po nazwie pola), zbierane przy każdym przejściu ekranu. */
+    private final java.util.Map<String, String> idText = new java.util.HashMap<>();
+    private static final String[] WAZE_IDS = {"INSIGHT_TITLE", "genTakeOverLine1", "genTakeOverLine2", "genTakeOverLine3"};
+
     private void walk(AccessibilityNodeInfo n, List<String> texts, StringBuilder hay, int depth, int[] cnt) {
         if (n == null || depth > 30 || cnt[0]++ > 300) return;
+        int start = texts.size();
+        String key = null;
+        String vid = n.getViewIdResourceName();
+        if (vid != null) for (String k : WAZE_IDS) if (vid.endsWith(k)) key = k;
         CharSequence t = n.getText();
         if (t != null && t.toString().trim().length() > 0) {
             texts.add(t.toString().trim());
@@ -428,6 +483,9 @@ public class YanOkno extends AccessibilityService {
             if (c == null) continue;
             walk(c, texts, hay, depth + 1, cnt);
             c.recycle();
+        }
+        if (key != null && texts.size() > start) {
+            idText.put(key, android.text.TextUtils.join(" ", texts.subList(start, texts.size())));
         }
     }
 
