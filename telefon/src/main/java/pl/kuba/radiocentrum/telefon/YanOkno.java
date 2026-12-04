@@ -203,7 +203,7 @@ public class YanOkno extends AccessibilityService {
         String ids = hay.toString();
         if (Yanosik.WAZE) {
             wazeLog(dump, ids);
-            wazeAlerts();
+            wazeAlerts(texts);
             return;
         }
         String sig = dump + " #" + ids;
@@ -263,15 +263,39 @@ public class YanOkno extends AccessibilityService {
      *  - pasek na dole: „Progi zwalniające za 30 m”.
      * Każde nowe ostrzeżenie idzie raz na radio (to samo – ponownie dopiero po 3 min).
      */
-    private void wazeAlerts() {
-        String l1 = idText.get("genTakeOverLine1"), l2 = idText.get("genTakeOverLine2");
-        String ins = idText.get("INSIGHT_TITLE");
-        if (l1 != null && l2 != null && l2.matches("(?s).*\\d.*")) {
-            wazeSend(l1.trim(), distOf(l2), idText.get("genTakeOverLine3"));
+    private String lastFields = "";
+
+    /** Waze wstawia twarde spacje między liczbą a „m” – zamień na zwykłe, inaczej wzorce nie łapią. */
+    private static String nz(String s) {
+        return s == null ? null : s.replaceAll("[\\u00A0\\u202F\\u2007\\u2009]", " ").trim();
+    }
+
+    private static final java.util.regex.Pattern ZA = java.util.regex.Pattern
+            .compile("(?i)^(.+?)\\s+za\\s+(\\d+(?:[.,]\\d+)?\\s*k?m)\\b.*$");
+    private static final java.util.regex.Pattern STAD = java.util.regex.Pattern
+            .compile("(?i)^\\d+(?:[.,]\\d+)?\\s*k?m\\s+stąd.*$");
+
+    private void wazeAlerts(List<String> texts) {
+        String l1 = nz(idText.get("genTakeOverLine1")), l2 = nz(idText.get("genTakeOverLine2"));
+        String l3 = nz(idText.get("genTakeOverLine3"));
+        String ins = nz(idText.get("INSIGHT_TITLE"));
+        // zapasowo – szukaj po samych tekstach, gdyby pola nie miały nazw
+        for (int i = 0; i < texts.size(); i++) {
+            String t = nz(texts.get(i));
+            if (ins == null && ZA.matcher(t).matches()) ins = t;
+            if (l2 == null && i > 0 && STAD.matcher(t).matches()) {
+                l2 = t;
+                l1 = nz(texts.get(i - 1));
+                if (i + 1 < texts.size()) l3 = nz(texts.get(i + 1));
+            }
         }
+        String f = (l1 == null ? "" : "zgłoszenie: " + l1 + " / " + l2 + "  ") + (ins == null ? "" : "pasek: " + ins);
+        String fsig = f.replaceAll("\\d+", "#");
+        if (!f.isEmpty() && !fsig.equals(lastFields)) Yanosik.add("[Waze pola] " + f);
+        lastFields = fsig;
+        if (l1 != null && l2 != null && l2.matches("(?s).*\\d.*")) wazeSend(l1, distOf(l2), l3);
         if (ins != null) {
-            java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("(?i)^(.+?)\\s+za\\s+(\\d+(?:[.,]\\d+)?\\s*k?m)\\b.*$").matcher(ins.trim());
+            java.util.regex.Matcher m = ZA.matcher(ins);
             if (m.matches()) wazeSend(m.group(1).trim(), distOf(m.group(2)), null);
         }
     }
@@ -298,6 +322,8 @@ public class YanOkno extends AccessibilityService {
         PhoneService ps = PhoneService.instance;
         if (ps != null && ps.isConnected()) {
             ps.sendRaw(J.obj("t", "alert", "kind", kind, "title", what, "text", txt, "distM", distM, "label", what));
+        } else {
+            Yanosik.add("   (radio niepołączone – nie wysłano)");
         }
     }
 

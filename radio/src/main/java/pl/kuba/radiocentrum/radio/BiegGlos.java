@@ -1,32 +1,34 @@
 package pl.kuba.radiocentrum.radio;
 
 import android.content.Context;
-import android.media.AudioAttributes;
+import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.SoundPool;
+import android.media.AudioTrack;
+import android.media.audiofx.LoudnessEnhancer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
 import java.io.File;
+import java.io.FileInputStream;
 
 /**
  * Podpowiedź biegu głosem: „dwa”, „cztery”… zamiast pikania.
- * Słowa są nagrywane syntezatorem RAZ (do plików) i trzymane w pamięci (SoundPool),
- * więc odtworzenie jest natychmiastowe – bez czekania, aż syntezator „się rozgada”.
+ * Słowa są nagrywane syntezatorem RAZ (do plików), potem wzmacniane do pełnej głośności
+ * i trzymane w pamięci – odtworzenie jest natychmiastowe i tak głośne jak pikanie (ten sam kanał).
  */
 final class BiegGlos {
     private BiegGlos() {
     }
 
     private static final String[] WORDS = {"", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć"};
-    private static SoundPool pool;
-    private static final int[] ids = new int[WORDS.length];
-    private static final boolean[] loaded = new boolean[WORDS.length];
+    private static final byte[][] pcm = new byte[WORDS.length][];
+    private static final int[] rate = new int[WORDS.length];
     private static AudioManager am;
     private static final AudioManager.OnAudioFocusChangeListener focus = f -> {
     };
     private static boolean preparing;
+    private static File dir;
 
     /** Wywoływane, gdy syntezator radia jest gotowy (z polskim głosem). */
     static void prepare(Context c, TextToSpeech tts) {
@@ -34,14 +36,7 @@ final class BiegGlos {
         preparing = true;
         Context app = c.getApplicationContext();
         am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
-        pool = new SoundPool.Builder().setMaxStreams(2).setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()).build();
-        pool.setOnLoadCompleteListener((p, sid, st) -> {
-            for (int i = 1; i < WORDS.length; i++) if (ids[i] == sid && st == 0) loaded[i] = true;
-        });
-        File dir = new File(app.getFilesDir(), "biegi");
+        dir = new File(app.getFilesDir(), "biegi");
         dir.mkdirs();
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
@@ -52,8 +47,7 @@ final class BiegGlos {
             public void onDone(String id) {
                 if (id != null && id.startsWith("bieg")) {
                     try {
-                        int n = Integer.parseInt(id.substring(4));
-                        ids[n] = pool.load(new File(dir, "bieg" + n + ".wav").getPath(), 1);
+                        load(Integer.parseInt(id.substring(4)));
                     } catch (Exception ignored) {
                     }
                 }
@@ -67,8 +61,8 @@ final class BiegGlos {
         });
         for (int i = 1; i < WORDS.length; i++) {
             File f = new File(dir, "bieg" + i + ".wav");
-            if (f.length() > 1000 && f.getName().equals("bieg" + i + ".wav")) {
-                ids[i] = pool.load(f.getPath(), 1); // już nagrane wcześniej
+            if (f.length() > 1000) {
+                load(i); // już nagrane wcześniej
                 continue;
             }
             Bundle b = new Bundle();
@@ -80,17 +74,91 @@ final class BiegGlos {
         }
     }
 
+    /** Wczytaj WAV, wytnij ciszę na początku i końcu, wzmocnij do pełnej głośności. */
+    private static void load(int n) {
+        try {
+            File f = new File(dir, "bieg" + n + ".wav");
+            byte[] all = new byte[(int) f.length()];
+            try (FileInputStream in = new FileInputStream(f)) {
+                int off = 0, r;
+                while (off < all.length && (r = in.read(all, off, all.length - off)) > 0) off += r;
+            }
+            int sr = le32(all, 24), ch = le16(all, 22), bits = le16(all, 34);
+            if (bits != 16) return;
+            int p = 12, dataOff = -1, dataLen = 0;
+            while (p + 8 <= all.length) {
+                int len = le32(all, p + 4);
+                if (all[p] == 'd' && all[p + 1] == 'a' && all[p + 2] == 't' && all[p + 3] == 'a') {
+                    dataOff = p + 8;
+                    dataLen = Math.min(len, all.length - dataOff);
+                    break;
+                }
+                p += 8 + len + (len & 1);
+            }
+            if (dataOff < 0) return;
+            int samples = dataLen / 2 / ch;
+            short[] mono = new short[samples];
+            for (int i = 0; i < samples; i++) mono[i] = (short) le16(all, dataOff + i * 2 * ch);
+            // cisza na początku/końcu – precz (żeby mówiło od razu)
+            int a = 0, b = samples - 1;
+            while (a < b && Math.abs(mono[a]) < 600) a++;
+            while (b > a && Math.abs(mono[b]) < 600) b--;
+            int peak = 1;
+            for (int i = a; i <= b; i++) peak = Math.max(peak, Math.abs(mono[i]));
+            double g = Math.min(8.0, 32000.0 / peak); // do pełnej głośności (max ×8)
+            int len = b - a + 1 + sr / 20;             // + 50 ms ogonka
+            byte[] out = new byte[len * 2];
+            for (int i = 0; i < len; i++) {
+                int v = a + i <= b ? (int) Math.round(mono[a + i] * g) : 0;
+                v = Math.max(-32767, Math.min(32767, v));
+                out[i * 2] = (byte) v;
+                out[i * 2 + 1] = (byte) (v >> 8);
+            }
+            rate[n] = sr;
+            pcm[n] = out;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static int le16(byte[] b, int o) {
+        return (short) ((b[o] & 0xFF) | (b[o + 1] << 8));
+    }
+
+    private static int le32(byte[] b, int o) {
+        return (b[o] & 0xFF) | ((b[o + 1] & 0xFF) << 8) | ((b[o + 2] & 0xFF) << 16) | ((b[o + 3] & 0xFF) << 24);
+    }
+
     /** Powiedz numer biegu. @return false = nie ma nagrania (wtedy pikamy jak dawniej). */
     @SuppressWarnings("deprecation")
     static boolean say(int gear) {
-        if (pool == null || gear < 1 || gear >= WORDS.length || !loaded[gear]) return false;
-        if (am != null) {
-            am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
-        }
-        pool.play(ids[gear], 1f, 1f, 1, 0, 1.1f); // trochę szybciej – krócej trwa
-        Popup.h.postDelayed(() -> {
-            if (am != null) am.abandonAudioFocus(focus);
-        }, 1500);
+        if (gear < 1 || gear >= WORDS.length || pcm[gear] == null) return false;
+        final byte[] d = pcm[gear];
+        final int sr = rate[gear];
+        new Thread(() -> {
+            AudioTrack t = null;
+            LoudnessEnhancer le = null;
+            try {
+                if (am != null) am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                t = new AudioTrack(AudioManager.STREAM_MUSIC, sr, AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT, d.length, AudioTrack.MODE_STATIC);
+                t.write(d, 0, d.length);
+                try {
+                    le = new LoudnessEnhancer(t.getAudioSessionId());
+                    le.setTargetGain(900); // +9 dB ponad pełną skalę
+                    le.setEnabled(true);
+                } catch (Throwable ignored) {
+                }
+                t.setStereoVolume(1f, 1f);
+                t.play();
+                Thread.sleep(d.length * 1000L / (sr * 2L) + 250);
+            } catch (Throwable ignored) {
+            } finally {
+                if (le != null) le.release();
+                if (t != null) t.release();
+                if (am != null) am.abandonAudioFocus(focus);
+            }
+        }, "rc-bieg").start();
         return true;
     }
 }
