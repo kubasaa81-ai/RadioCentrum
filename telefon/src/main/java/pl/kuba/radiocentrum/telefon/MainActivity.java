@@ -54,40 +54,45 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        ScrollView sv = new ScrollView(this);
+        sv = new ScrollView(this);
         sv.setBackgroundColor(0xFF101418);
         sv.setFillViewport(true);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
+        mainCol = new LinearLayout(this);
+        mainCol.setOrientation(LinearLayout.VERTICAL);
         int p = dp(16);
-        col.setPadding(p, dp(28), p, p);
-        sv.addView(col);
+        mainCol.setPadding(p, dp(28), p, p);
+        permCol = new LinearLayout(this);
+        permCol.setOrientation(LinearLayout.VERTICAL);
+        permCol.setPadding(p, dp(28), p, p);
+        LinearLayout both = new LinearLayout(this);
+        both.setOrientation(LinearLayout.VERTICAL);
+        both.addView(mainCol);
+        both.addView(permCol);
+        permCol.setVisibility(View.GONE);
+        sv.addView(both);
 
+        // ================= ekran główny =================
+        LinearLayout col = mainCol;
         col.addView(text("Radio Centrum – telefon", 24, 0xFFFFFFFF, true));
-        col.addView(text("Działa w tle i wysyła do radia powiadomienia, połączenia i kontakty. "
-                + "Kroki 1–6 zrób tylko raz.", 15, 0xFFB0BEC5, false), lp(8));
+        col.addView(text("Działa w tle i wysyła do radia SMS-y, połączenia, kontakty i stan auta.",
+                15, 0xFFB0BEC5, false), lp(8));
 
         status = text("", 18, 0xFFFFFFFF, true);
         status.setPadding(p, p, p, p);
         status.setBackground(round(0xFF1E2A33, 16));
         col.addView(status, lp(14));
 
-        checks = text("", 17, 0xFFE0E0E0, false);
-        checks.setLineSpacing(0, 1.25f);
-        col.addView(checks, lp(12));
+        permSummary = text("", 17, 0xFFE0E0E0, true);
+        permSummary.setPadding(p, dp(10), p, dp(10));
+        permSummary.setBackground(round(0xFF1E2A33, 14));
+        col.addView(permSummary, lp(10));
 
         col.addView(button("🚗 Moje auto (paliwo, parking, terminy)", 0xFF2E7D32,
                 v -> startActivity(new Intent(this, MojeAuto.class))), lp(14));
-        col.addView(button("1. Nadaj uprawnienia", 0xFF1E88E5, v -> askPermissions()), lp(10));
-        col.addView(button("2. Dostęp do powiadomień", 0xFF8E24AA, v -> openNotifAccess()), lp(10));
-        col.addView(button("3. Bateria bez ograniczeń", 0xFFFB8C00, v -> askBattery()), lp(10));
-        col.addView(button("4. Wybierz radio (Bluetooth)", 0xFF43A047, v -> chooseRadio()), lp(10));
-        col.addView(button("5. Wyświetlanie nad aplikacjami (dyktowanie)", 0xFFD81B60, v -> openOverlay()), lp(10));
-        col.addView(button("6. Okienko Yanosika → radio (ułatwienia dostępu)", 0xFF5E35B1, v -> openAccess()), lp(10));
-        col.addView(button("Ustawienia Bluetooth (parowanie z radiem)", 0xFF00897B,
-                v -> safeStart(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))), lp(10));
-        col.addView(button("Wyślij ponownie wszystko do radia", 0xFF3949AB, v -> resend()), lp(10));
-        col.addView(button("📥 Pobierz pliki z radia (Pobrane)", 0xFF6D4C41, v -> radioFiles()), lp(10));
+        col.addView(button("🔐 Uprawnienia i ustawienia", 0xFF1E88E5, v -> showPerm(true)), lp(10));
+
+        col.addView(section("📁 Pliki"), lp(18));
+        col.addView(button("📥 Pobierz pliki z radia (Pobrane)", 0xFF6D4C41, v -> radioFiles()), lp(8));
         dlBox = new LinearLayout(this);
         dlBox.setOrientation(LinearLayout.VERTICAL);
         dlBox.setPadding(p, dp(10), p, dp(12));
@@ -113,30 +118,71 @@ public class MainActivity extends Activity {
         ulBox.addView(ulBar, lp(6));
         ulBox.setVisibility(View.GONE);
         col.addView(ulBox, lp(6));
-        col.addView(button("Ustawienia aplikacji (ograniczone ustawienia)", 0xFF546E7A, v -> openAppDetails()), lp(10));
+
+        col.addView(section("🗺 " + Yanosik.name() + " (ostrzeżenia na drodze)"), lp(18));
         yanButton = button("", 0xFFC62828, v -> {
             Prefs.setYanAuto(this, !Prefs.yanAuto(this));
             updateYanButton();
         });
-        col.addView(yanButton, lp(10));
+        col.addView(yanButton, lp(8));
         updateYanButton();
-        col.addView(button("👁 Podgląd Yanosika (powiadomienia i okienko)", 0xFF5E35B1, v -> yanLog()), lp(10));
-        col.addView(button("🎓 Ikony Yanosika – naucz rozpoznawania", 0xFF00897B, v -> teachIcons()), lp(10));
-        col.addView(button("🏁 Test: „Koniec jazdy” (procedura Samsunga)", 0xFFC62828,
-                v -> toast(Yanosik.koniec(this))), lp(10));
-        col.addView(button("🛑 Test: wyłącz Yanosika teraz", 0xFF6A1B9A, v -> {
-            PhoneService ps = PhoneService.instance;
-            if (ps == null) toast("Usługa nie działa – zrób krok 2");
-            else toast(ps.stopYanosikNow());
-        }), lp(10));
+        col.addView(button("📋 Dziennik " + Yanosik.name() + " (co pokazywał)", 0xFF5E35B1, v -> yanLog()), lp(10));
 
+        col.addView(section("📡 Radio"), lp(18));
+        col.addView(button("🔄 Wyślij ponownie wszystko do radia", 0xFF3949AB, v -> resend()), lp(8));
+
+        // ================= ekran „Uprawnienia i ustawienia” =================
+        LinearLayout pc = permCol;
+        pc.addView(button("⬅ Wróć", 0xFF455A64, v -> showPerm(false)));
+        pc.addView(text("Uprawnienia i ustawienia", 22, 0xFFFFFFFF, true), lp(14));
+        pc.addView(text("Kroki 1–6 zrób tylko raz. Zielony znaczek = gotowe.", 15, 0xFFB0BEC5, false), lp(6));
+        checks = text("", 17, 0xFFE0E0E0, false);
+        checks.setLineSpacing(0, 1.25f);
+        checks.setPadding(p, dp(10), p, dp(10));
+        checks.setBackground(round(0xFF1E2A33, 14));
+        pc.addView(checks, lp(12));
+        pc.addView(button("1. Nadaj uprawnienia", 0xFF1E88E5, v -> askPermissions()), lp(10));
+        pc.addView(button("2. Dostęp do powiadomień", 0xFF8E24AA, v -> openNotifAccess()), lp(10));
+        pc.addView(button("3. Bateria bez ograniczeń", 0xFFFB8C00, v -> askBattery()), lp(10));
+        pc.addView(button("4. Wybierz radio (Bluetooth)", 0xFF43A047, v -> chooseRadio()), lp(10));
+        pc.addView(button("5. Wyświetlanie nad aplikacjami (dyktowanie)", 0xFFD81B60, v -> openOverlay()), lp(10));
+        pc.addView(button("6. Odczyt ekranu " + Yanosik.name() + " → radio (ułatwienia dostępu)", 0xFF5E35B1,
+                v -> openAccess()), lp(10));
+        pc.addView(section("Inne"), lp(18));
+        pc.addView(button("Ustawienia Bluetooth (parowanie z radiem)", 0xFF00897B,
+                v -> safeStart(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))), lp(8));
+        pc.addView(button("Ustawienia aplikacji (ograniczone ustawienia)", 0xFF546E7A, v -> openAppDetails()), lp(10));
         codeView = text("", 16, 0xFFFFD54F, false);
         codeView.setPadding(p, p, p, p);
         codeView.setBackground(round(0xFF1E2A33, 16));
-        col.addView(codeView, lp(16));
+        pc.addView(codeView, lp(16));
+        pc.addView(button("⬅ Wróć", 0xFF455A64, v -> showPerm(false)), lp(14));
 
         setContentView(sv);
         handleShare(getIntent());
+    }
+
+    private ScrollView sv;
+    private LinearLayout mainCol, permCol;
+    private TextView permSummary;
+
+    /** Przełącz między ekranem głównym a „Uprawnienia i ustawienia”. */
+    private void showPerm(boolean on) {
+        permCol.setVisibility(on ? View.VISIBLE : View.GONE);
+        mainCol.setVisibility(on ? View.GONE : View.VISIBLE);
+        sv.scrollTo(0, 0);
+        refresh();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (permCol != null && permCol.getVisibility() == View.VISIBLE) showPerm(false);
+        else super.onBackPressed();
+    }
+
+    /** Nagłówek grupy przycisków. */
+    private TextView section(String s) {
+        return text(s, 18, 0xFF90CAF9, true);
     }
 
     @Override
@@ -257,12 +303,17 @@ public class MainActivity extends Activity {
         String name = Prefs.radioName(this);
         String mac = Prefs.radioMac(this);
         String radio = mac == null ? "nie wybrano" : ((name == null || name.isEmpty()) ? mac : name + " (" + mac + ")");
+        int miss = (allPerms() ? 0 : 1) + (notifAccess() ? 0 : 1) + (battery() ? 0 : 1) + (mac != null ? 0 : 1)
+                + (Settings.canDrawOverlays(this) ? 0 : 1) + (YanOkno.instance != null ? 0 : 1);
+        permSummary.setText(miss == 0 ? "✅ Uprawnienia: wszystko gotowe"
+                : "❌ Uprawnienia: brakuje " + miss + " – wejdź w „Uprawnienia i ustawienia”");
+        permSummary.setTextColor(miss == 0 ? 0xFF81C784 : 0xFFEF9A9A);
         checks.setText(mark(allPerms()) + "  Uprawnienia\n"
                 + mark(notifAccess()) + "  Dostęp do powiadomień\n"
                 + mark(battery()) + "  Bateria bez ograniczeń\n"
                 + mark(mac != null) + "  Radio: " + radio + "\n"
                 + mark(Settings.canDrawOverlays(this)) + "  Wyświetlanie nad aplikacjami (dyktowanie)\n"
-                + mark(YanOkno.instance != null) + "  Okienko Yanosika → radio");
+                + mark(YanOkno.instance != null) + "  Odczyt ekranu " + Yanosik.name() + " → radio");
         codeView.setText("Połączenie przez Wi-Fi (router w aucie albo hotspot telefonu)\nKod: " + Prefs.code(this)
                 + "\nWpisz go raz w aplikacji na radiu → ⚙ Ustawienia → Zapisz kod.");
     }
@@ -350,13 +401,13 @@ public class MainActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Okienko Yanosika → radio")
+                .setTitle("Odczyt ekranu " + Yanosik.name() + " → radio")
                 .setMessage("Za chwilę otworzą się Ułatwienia dostępu.\n\n"
                         + "1. Wejdź w „Zainstalowane aplikacje”.\n"
                         + "2. Wybierz „Radio Centrum – okienko Yanosika” i włącz.\n\n"
                         + "Jeśli jest wyszarzone: wróć tu, naciśnij „Ustawienia aplikacji (ograniczone ustawienia)” → ⋮ w rogu → "
                         + "„Zezwól na ograniczone ustawienia”, i spróbuj ponownie.\n\n"
-                        + "Aplikacja czyta tylko okienko Yanosika – nic innego.")
+                        + "Aplikacja czyta tylko ekran " + Yanosik.name() + " – nic innego.")
                 .setPositiveButton("Otwórz", (d, w) -> safeStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .setNegativeButton("Anuluj", null)
                 .show();
@@ -505,16 +556,17 @@ public class MainActivity extends Activity {
 
     private void updateYanButton() {
         String y = Yanosik.pkg(this);
-        yanButton.setText(y == null ? "🚓 Yanosik: nie znalazłem go w telefonie"
-                : Prefs.yanAuto(this) ? "🚓 Yanosik z radiem: WŁĄCZONE ✔\n(włącza się po połączeniu, wyłącza po rozłączeniu)"
-                : "🚓 Yanosik z radiem: WYŁĄCZONE ✖");
+        String n = Yanosik.name();
+        yanButton.setText(y == null ? "🗺 " + n + ": nie znalazłem go w telefonie"
+                : Prefs.yanAuto(this) ? "🗺 " + n + " z radiem: WŁĄCZONE ✔\n(włącza się po połączeniu, wyłącza po rozłączeniu)"
+                : "🗺 " + n + " z radiem: WYŁĄCZONE ✖");
     }
 
     /** Dziennik Yanosika: dzisiaj albo wybrany dzień (14 dni), wszystko albo tylko ostrzeżenia na radio. */
     private void yanLog() {
         java.io.File[] d = Yanosik.days(this);
         if (d.length == 0) {
-            showLog("Yanosik – dziennik", Yanosik.logText(), null);
+            showLog(Yanosik.name() + " – dziennik", Yanosik.logText(), null);
             return;
         }
         showDay(d[0], false);
