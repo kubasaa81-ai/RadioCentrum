@@ -1151,23 +1151,24 @@ public class MainActivity extends Activity {
         TextView hintTrip = Ui.text(this, "Przytrzymaj „Dystans trasy”, aby wyzerować", 12, 0xFF78909C, false);
         hintTrip.setGravity(Gravity.CENTER);
         left.addView(hintTrip);
-        homeStatus = Ui.text(this, "", 17, Ui.WHITE, true);
-        homeStatus.setPadding(0, Ui.dp(this, 6), 0, 0);
-        left.addView(homeStatus);
-        homeNet = Ui.text(this, "", 16, Ui.WHITE, true);
-        homeNet.setMaxLines(1);
-        homeNet.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        left.addView(homeNet);
         homeLast = Ui.text(this, "", 16, 0xFFE0E0E0, false);
-        homeLast.setMaxLines(3);
+        homeLast.setMaxLines(2);
         homeLast.setEllipsize(android.text.TextUtils.TruncateAt.END);
         homeLast.setOnClickListener(v -> show(T_NOTIF));
         left.addView(homeLast);
-        row.addView(left, Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f, this, 4));
+        row.addView(left, Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f, this, 4));
 
-        row.addView(buildHomeApps(), Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1, this, 4));
+        // po prawej: żywa mapa z pozycją auta; ostrzeżenia (Yanosik, biegi) w czarnym polu na dole mapy
+        row.addView(buildHomeMap(), Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1, this, 4));
+
+        // na dole: stan połączenia + aplikacje do uruchomienia w jednym pasku
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        page.addView(buildHomeBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                Ui.dp(this, 84)));
         refreshHomeData();
-        return row;
+        return page;
     }
 
     /** Wszystkie aplikacje (☰ Więcej → 📱 Aplikacje). */
@@ -1806,6 +1807,113 @@ public class MainActivity extends Activity {
     }
 
     /** Prawa strona Pulpitu: tylko wybrane aplikacje + „Dodaj / usuń aplikacje”. */
+    /** Prawa część Pulpitu: mapa (pozycja auta, fotoradary z bazy) + pole ostrzeżeń na dole mapy. */
+    private View buildHomeMap() {
+        FrameLayout box = new FrameLayout(this);
+        android.graphics.drawable.GradientDrawable g = Ui.round(this, 0xFF12352B, 20);
+        g.setStroke(Ui.dp(this, 3), 0xFF1E88E5);
+        box.setBackground(g);
+        int bp = Ui.dp(this, 3);
+        box.setPadding(bp, bp, bp, bp);
+        mapView = new android.webkit.WebView(this);
+        android.webkit.WebSettings ws = mapView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        mapView.setBackgroundColor(0xFF1B2430);
+        mapView.setWebViewClient(new android.webkit.WebViewClient());
+        mapView.loadDataWithBaseURL("https://radiocentrum.local/", MAP_HTML, "text/html", "utf-8", null);
+        box.addView(mapView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        Button me = Ui.buttonFit(this, "◎", Ui.BLUE, 22, v -> {
+            if (mapView != null) mapView.evaluateJavascript("center()", null);
+        });
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(Ui.dp(this, 58), Ui.dp(this, 58), Gravity.TOP | Gravity.END);
+        mp.setMargins(0, Ui.dp(this, 6), Ui.dp(this, 6), 0);
+        box.addView(me, mp);
+        homeAlert = new LinearLayout(this);
+        homeAlert.setOrientation(LinearLayout.HORIZONTAL);
+        homeAlert.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        homeAlert.setVisibility(View.GONE);
+        homeAlert.setOnClickListener(v -> v.setVisibility(View.GONE));
+        FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                Ui.dp(this, 140), Gravity.BOTTOM);
+        ap.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 6));
+        box.addView(homeAlert, ap);
+        startLocation();
+        return box;
+    }
+
+    /** Dolny pasek Pulpitu: stan telefonu i internetu + przypięte aplikacje (małe kafelki) + Dodaj / Więcej. */
+    private View buildHomeBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 4));
+
+        LinearLayout st = new LinearLayout(this);
+        st.setOrientation(LinearLayout.VERTICAL);
+        st.setGravity(Gravity.CENTER_VERTICAL);
+        homeStatus = Ui.text(this, "", 16, Ui.WHITE, true);
+        homeStatus.setMaxLines(1);
+        homeStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        st.addView(homeStatus);
+        homeNet = Ui.text(this, "", 15, Ui.WHITE, true);
+        homeNet.setMaxLines(1);
+        homeNet.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        st.addView(homeNet);
+        bar.addView(st, new LinearLayout.LayoutParams(Ui.dp(this, 300), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        ensureDefaultTiles();
+        final List<AppItem> chosen = new ArrayList<>();
+        java.util.Set<String> favsNow = Prefs.favs(this);
+        for (AppItem a : rcTiles(favsNow)) if (a.fav) chosen.add(a);
+        for (AppItem a : loadApps()) if (a.fav) chosen.add(a);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout apps = new LinearLayout(this);
+        apps.setOrientation(LinearLayout.HORIZONTAL);
+        for (final AppItem a : chosen) {
+            LinearLayout t = new LinearLayout(this);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
+            int is = Ui.dp(this, 40);
+            if (a.key != null) {
+                t.setBackground(Ui.round(this, a.color, 14));
+                TextView em = Ui.text(this, a.emoji, 24, Ui.WHITE, false);
+                em.setGravity(Gravity.CENTER);
+                t.addView(em, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, is));
+            } else {
+                t.setBackground(Ui.round(this, 0xFF24385A, 14));
+                android.widget.ImageView iv = new android.widget.ImageView(this);
+                iv.setImageDrawable(a.icon);
+                t.addView(iv, new LinearLayout.LayoutParams(is, is));
+            }
+            TextView l = Ui.text(this, a.label, 12, Ui.WHITE, false);
+            l.setGravity(Gravity.CENTER);
+            l.setMaxLines(1);
+            l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.addView(l);
+            t.setOnClickListener(v -> openTile(a));
+            t.setOnLongClickListener(v -> {
+                java.util.Set<String> f = Prefs.favs(this);
+                f.remove(a.id());
+                Prefs.setFavs(this, f);
+                toast("Usunięto z Pulpitu: " + a.label);
+                show(T_HOME);
+                return true;
+            });
+            apps.addView(t, Ui.lp(Ui.dp(this, 86), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 3));
+        }
+        hs.addView(apps, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bar.addView(hs, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        bar.addView(Ui.buttonFit(this, "➕", Ui.TEAL, 22, v -> chooseHomeApps()),
+                Ui.lp(Ui.dp(this, 64), Ui.dp(this, 64), 0, this, 3));
+        bar.addView(Ui.buttonFit(this, "☰", Ui.SLATE, 22, v -> moreMenu()),
+                Ui.lp(Ui.dp(this, 64), Ui.dp(this, 64), 0, this, 3));
+        return bar;
+    }
+
     private View buildHomeApps() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
