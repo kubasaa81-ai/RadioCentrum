@@ -702,7 +702,9 @@ final class Popup {
         app = c.getApplicationContext();
         String state = m.optString("state");
         if ("idle".equals(state)) {
+            boolean wasCall = lastNum != null || callView != null;
             hideCall();
+            if (wasCall) goHome();
             return;
         }
         if (!canDraw(app)) return;
@@ -734,12 +736,14 @@ final class Popup {
             row.addView(Ui.buttonFit(app, "⛔ Odrzuć", Ui.RED, 20, v -> {
                         RadioService.sendToPhone(J.obj("t", "reject"));
                         hideCall();
+                        goHome();
                     }),
                     Ui.lp(0, Ui.dp(app, 60), 1, app, 6));
         } else {
             row.addView(Ui.buttonFit(app, "⛔ Rozłącz", Ui.RED, 20, v -> {
                         RadioService.sendToPhone(J.obj("t", "reject"));
                         hideCall();
+                        goHome();
                     }),
                     Ui.lp(0, Ui.dp(app, 60), 1, app, 6));
             row.addView(Ui.buttonFit(app, "Schowaj", Ui.SLATE, 20, v -> removeCallView()),
@@ -766,6 +770,21 @@ final class Popup {
             }
             callView = null;
         }
+    }
+
+    /** Po zakończonej / odrzuconej rozmowie wróć na Pulpit aplikacji. */
+    static void goHome() {
+        if (app == null) return;
+        h.postDelayed(() -> {
+            try {
+                android.content.Intent i = new android.content.Intent(app, MainActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        .putExtra(MainActivity.EXTRA_HOME, true);
+                app.startActivity(i);
+            } catch (Exception ignored) {
+            }
+        }, 800);
     }
 
     static void hideCall() {

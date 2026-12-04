@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
 
     static final String EXTRA_REPLY = "reply_key";
     static final String EXTRA_OPEN = "open_key";
+    static final String EXTRA_HOME = "go_home";
 
     private static final String[] QUICK_REPLIES = {
             "Prowadzę, odezwę się później.",
@@ -176,6 +177,11 @@ public class MainActivity extends Activity {
 
     private void handleIntent(Intent i) {
         if (i == null) return;
+        if (i.getBooleanExtra(EXTRA_HOME, false)) { // koniec rozmowy → Pulpit
+            i.removeExtra(EXTRA_HOME);
+            show(T_HOME);
+            return;
+        }
         String key = i.getStringExtra(EXTRA_REPLY);
         boolean reply = key != null;
         if (key == null) key = i.getStringExtra(EXTRA_OPEN);
