@@ -4,7 +4,6 @@ import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
-import android.media.audiofx.LoudnessEnhancer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -25,8 +24,6 @@ final class BiegGlos {
     private static final byte[][] pcm = new byte[WORDS.length][];
     private static final int[] rate = new int[WORDS.length];
     private static AudioManager am;
-    private static final AudioManager.OnAudioFocusChangeListener focus = f -> {
-    };
     private static boolean preparing;
     private static File dir;
 
@@ -109,7 +106,9 @@ final class BiegGlos {
             int len = b - a + 1 + sr / 20;             // + 50 ms ogonka
             byte[] out = new byte[len * 2];
             for (int i = 0; i < len; i++) {
-                int v = a + i <= b ? (int) Math.round(mono[a + i] * g) : 0;
+                double x = a + i <= b ? mono[a + i] * g / 32767.0 : 0; // -1..1
+                // „miękkie” podbicie: cichsze głoski głośniej, bez trzasków przesterowania
+                int v = (int) Math.round(32767 * Math.tanh(2.2 * x) / Math.tanh(2.2));
                 v = Math.max(-32767, Math.min(32767, v));
                 out[i * 2] = (byte) v;
                 out[i * 2 + 1] = (byte) (v >> 8);
@@ -135,28 +134,24 @@ final class BiegGlos {
         final byte[] d = pcm[gear];
         final int sr = rate[gear];
         new Thread(() -> {
+            // dokładnie jak pikanie: własny „słuchacz” na każde odtworzenie, bez efektów dźwięku,
+            // na koniec zawsze oddajemy dźwięk – radio/muzyka wraca do normalnej głośności
+            AudioManager.OnAudioFocusChangeListener fl = f -> {
+            };
             AudioTrack t = null;
-            LoudnessEnhancer le = null;
             try {
-                if (am != null) am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
+                if (am != null) am.requestAudioFocus(fl, AudioManager.STREAM_MUSIC,
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
                 t = new AudioTrack(AudioManager.STREAM_MUSIC, sr, AudioFormat.CHANNEL_OUT_MONO,
                         AudioFormat.ENCODING_PCM_16BIT, d.length, AudioTrack.MODE_STATIC);
                 t.write(d, 0, d.length);
-                try {
-                    le = new LoudnessEnhancer(t.getAudioSessionId());
-                    le.setTargetGain(900); // +9 dB ponad pełną skalę
-                    le.setEnabled(true);
-                } catch (Throwable ignored) {
-                }
                 t.setStereoVolume(1f, 1f);
                 t.play();
-                Thread.sleep(d.length * 1000L / (sr * 2L) + 250);
+                Thread.sleep(d.length * 1000L / (sr * 2L) + 200);
             } catch (Throwable ignored) {
             } finally {
-                if (le != null) le.release();
                 if (t != null) t.release();
-                if (am != null) am.abandonAudioFocus(focus);
+                if (am != null) am.abandonAudioFocus(fl);
             }
         }, "rc-bieg").start();
         return true;
