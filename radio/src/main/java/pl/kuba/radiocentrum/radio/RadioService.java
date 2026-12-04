@@ -353,6 +353,7 @@ public class RadioService extends Service implements Link.Handler {
 
     private final ExecutorService fileExec = Executors.newSingleThreadExecutor();
     private final java.util.Map<String, java.io.OutputStream> incoming = new java.util.HashMap<>();
+    private final java.util.Map<String, long[]> incomingGot = new java.util.HashMap<>(); // [bajty, paczki]
 
     /** Plik z telefonu → Pobrane w radiu. */
     private void receiveFile(JSONObject m) {
@@ -372,18 +373,41 @@ public class RadioService extends Service implements Link.Handler {
                     java.io.File f = new java.io.File(dir, name);
                     java.io.OutputStream old = incoming.remove(name);
                     if (old != null) old.close();
-                    incoming.put(name, new java.io.FileOutputStream(f));
+                    // wznowienie po zerwanym połączeniu: dopisz od miejsca, w którym skończyło się poprzednio
+                    long off = m.optLong("offset", 0);
+                    boolean resume = m.optBoolean("resume") && off > 0 && f.length() >= off;
+                    if (resume && f.length() > off) {
+                        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw")) {
+                            raf.setLength(off);
+                        }
+                    }
+                    if (!resume) off = 0;
+                    incoming.put(name, new java.io.FileOutputStream(f, resume));
+                    incomingGot.put(name, new long[]{off, 0});
+                    sendNow(J.obj("t", "file_ack", "name", name, "got", off, "start", true));
                     break;
                 }
                 case "file_chunk": {
                     java.io.OutputStream out = incoming.get(name);
-                    if (out != null) out.write(android.util.Base64.decode(m.optString("data"), android.util.Base64.NO_WRAP));
+                    if (out != null) {
+                        byte[] d = android.util.Base64.decode(m.optString("data"), android.util.Base64.NO_WRAP);
+                        out.write(d);
+                        long[] g = incomingGot.get(name);
+                        if (g != null) {
+                            g[0] += d.length;
+                            if (++g[1] % 8 == 0) { // potwierdzenie co ~400 kB – telefon nie zasypie radia
+                                out.flush();
+                                sendNow(J.obj("t", "file_ack", "name", name, "got", g[0]));
+                            }
+                        }
+                    }
                     break;
                 }
                 default: {
                     java.io.OutputStream out = incoming.remove(name);
                     if (out == null) break; // odrzucony (np. brak miejsca) – już o tym napisaliśmy
                     out.close();
+                    incomingGot.remove(name);
                     long got = new java.io.File(downloadsDir(), name).length();
                     sendNow(J.obj("t", "file_saved", "name", name, "size", got)); // potwierdzenie z rozmiarem
                     final String msg = "✅ Odebrano z telefonu: Pobrane/" + name;

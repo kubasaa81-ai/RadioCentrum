@@ -510,6 +510,15 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
                     }
                 });
                 break;
+            case "file_ack":
+                if (m.optString("name").equals(ulName)) {
+                    ulAck = m.optLong("got", ulAck);
+                    if (m.optBoolean("start")) ulStartOk = true;
+                    synchronized (ulLock) {
+                        ulLock.notifyAll();
+                    }
+                }
+                break;
             case "file_saved":
                 if (m.optString("name").equals(ulName)) {
                     long got = m.optLong("size", -1);
@@ -656,34 +665,104 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
             ulName = name;
             ulSize = size;
             ulSent = 0;
+            ulAck = 0;
             ulState = 1;
             ulLastPct = -1;
             ulNotify();
-            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
-                if (in == null) throw new IOException("brak");
-                if (!l.send(J.obj("t", "file_begin", "name", name, "size", size))) throw new IOException("link");
-                byte[] buf = new byte[48 * 1024];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    String b64 = android.util.Base64.encodeToString(buf, 0, n, android.util.Base64.NO_WRAP);
-                    if (!l.send(J.obj("t", "file_chunk", "name", name, "data", b64))) throw new IOException("link");
-                    ulSent += n;
-                    int pct = ulSize > 0 ? (int) (ulSent * 100 / ulSize) : 0;
-                    if (pct / 5 != ulLastPct / 5) {
-                        ulLastPct = pct;
-                        ulNotify();
+            // Wysyłka z potwierdzeniami: radio co ~400 kB odpisuje, ile zapisało. Telefon nie wyprzedza go
+            // o więcej niż ~2 MB. Gdy połączenie się zerwie – czeka, aż wróci, i wznawia od zapisanego miejsca.
+            int tries = 0;
+            boolean done = false;
+            while (!done && tries < 6) {
+                tries++;
+                Link cur = waitLink(tries == 1 ? 0 : 90000);
+                if (cur == null) break;
+                long from = ulAck;
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IOException("brak");
+                    long skip = from;
+                    while (skip > 0) {
+                        long k = in.skip(skip);
+                        if (k <= 0) throw new IOException("skip");
+                        skip -= k;
                     }
+                    ulStartOk = false;
+                    if (!cur.send(J.obj("t", "file_begin", "name", name, "size", size, "resume", from > 0, "offset", from)))
+                        throw new IOException("link");
+                    if (!waitAck(cur, () -> ulStartOk, 15000)) throw new IOException("start");
+                    if (ulAck != from) { // radio zaczęło od innego miejsca (np. od zera) – zacznij od nowa
+                        tries--;
+                        ulAck = 0;
+                        continue;
+                    }
+                    ulSent = from;
+                    if (from > 0) phoneToast("📤 Wznawiam wysyłanie od " + (from / (1024 * 1024)) + " MB");
+                    byte[] buf = new byte[48 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        final long limit = ulSent - 2L * 1024 * 1024;
+                        if (ulAck < limit && !waitAck(cur, () -> ulAck >= limit, 30000)) throw new IOException("ack");
+                        String b64 = android.util.Base64.encodeToString(buf, 0, n, android.util.Base64.NO_WRAP);
+                        if (!cur.send(J.obj("t", "file_chunk", "name", name, "data", b64))) throw new IOException("link");
+                        ulSent += n;
+                        int pct = ulSize > 0 ? (int) (ulSent * 100 / ulSize) : 0;
+                        if (pct / 5 != ulLastPct / 5) {
+                            ulLastPct = pct;
+                            ulNotify();
+                        }
+                    }
+                    if (ulSize <= 0) ulSize = ulSent;
+                    if (!cur.send(J.obj("t", "file_end", "name", name, "size", ulSent))) throw new IOException("link");
+                    ulState = 4; // radio odpisze „file_saved” z rozmiarem
+                    ulNotify();
+                    done = true;
+                } catch (Exception e) {
+                    if (tries < 6) phoneToast("⚠ Przerwa w połączeniu przy " + (ulAck / (1024 * 1024))
+                            + " MB – czekam na radio i wznowię");
                 }
-                if (ulSize <= 0) ulSize = ulSent;
-                l.send(J.obj("t", "file_end", "name", name, "size", ulSent));
-                ulState = 4; // radio odpisze „file_saved” z rozmiarem
-                ulNotify();
-            } catch (Exception e) {
+            }
+            if (!done) {
                 ulState = 3;
                 ulNotify();
                 phoneToast("Nie udało się wysłać pliku do radia");
             }
         }, "rc-send-file").start();
+    }
+
+    static volatile long ulAck;
+    private static volatile boolean ulStartOk;
+    private final Object ulLock = new Object();
+
+    /** Czekaj (do ms) na działające połączenie z radiem. */
+    private Link waitLink(long ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (true) {
+            Link l = link;
+            if (l != null && !l.isClosed()) return l;
+            if (System.currentTimeMillis() >= end) return null;
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException e) {
+                return null;
+            }
+        }
+    }
+
+    /** Czekaj na potwierdzenie z radia (warunek), dopóki to samo połączenie działa. */
+    private boolean waitAck(Link l, java.util.function.BooleanSupplier ok, long ms) {
+        long end = System.currentTimeMillis() + ms;
+        synchronized (ulLock) {
+            while (!ok.getAsBoolean()) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0 || l.isClosed()) return false;
+                try {
+                    ulLock.wait(Math.min(left, 1000));
+                } catch (InterruptedException e) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Poproś radio o świeży stan auta (paliwo, postój itd.). */
