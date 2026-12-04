@@ -201,6 +201,10 @@ public class MainActivity extends Activity {
         RadioService.start(this);
         active = this;
         resumed = true;
+        if (reopenUninstall) { // po usunięciu aplikacji wróć do listy (odświeżonej)
+            reopenUninstall = false;
+            tickH.postDelayed(this::uninstallMenu, 400);
+        }
         updateSink();
         Store.addListener(onChange);
         refresh();
@@ -1276,7 +1280,72 @@ public class MainActivity extends Activity {
                 o.btn("⌨ Klawiatura", Ui.PURPLE, true, () -> show(T_KEYPAD)));
         o.row(o.btn("📱 Aplikacje", Ui.BLUE, true, () -> show(T_APPS)),
                 o.btn("⚙ Ustawienia", Ui.SLATE, true, () -> show(T_SETTINGS)));
-        o.row(o.btn("🛠 Narzędzia radia", 0xFF00695C, true, this::tools));
+        o.row(o.btn("🛠 Narzędzia radia", 0xFF00695C, true, this::tools),
+                o.btn("🗑 Usuń aplikacje", Ui.RED, true, this::uninstallMenu));
+        o.cancel("✖ Zamknij");
+        o.show();
+    }
+
+    private boolean reopenUninstall;
+
+    /** Lista zainstalowanych (nie systemowych) aplikacji z przyciskiem „Usuń” – system zapyta o potwierdzenie. */
+    private void uninstallMenu() {
+        final android.content.pm.PackageManager pm = getPackageManager();
+        final List<android.content.pm.ApplicationInfo> list = new ArrayList<>();
+        for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            boolean sys = (ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    && (ai.flags & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+            if (sys || ai.packageName.equals(getPackageName())) continue;
+            list.add(ai);
+        }
+        final java.util.Map<String, Long> sizes = new java.util.HashMap<>();
+        for (android.content.pm.ApplicationInfo ai : list) {
+            long sz = 0;
+            try {
+                sz += new java.io.File(ai.sourceDir).length();
+                if (ai.splitSourceDirs != null) for (String sp : ai.splitSourceDirs) sz += new java.io.File(sp).length();
+            } catch (Exception ignored) {
+            }
+            sizes.put(ai.packageName, sz);
+        }
+        // największe na górze – łatwiej zwolnić miejsce
+        java.util.Collections.sort(list, (x, y) -> Long.compare(sizes.get(y.packageName), sizes.get(x.packageName)));
+
+        final Okno o = new Okno(this, "🗑 Usuń aplikacje",
+                list.isEmpty() ? "Nie ma żadnych doinstalowanych aplikacji"
+                        : "Doinstalowane aplikacje (" + list.size() + "), największe na górze. Systemowych nie da się usunąć.");
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        for (final android.content.pm.ApplicationInfo ai : list) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            int p = Ui.dp(this, 6);
+            row.setPadding(p, p, p, p);
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            try {
+                iv.setImageDrawable(ai.loadIcon(pm));
+            } catch (Exception ignored) {
+            }
+            row.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+            long mb = sizes.get(ai.packageName) / (1024 * 1024);
+            TextView t = Ui.text(this, ai.loadLabel(pm) + "\n" + (mb > 0 ? mb + " MB" : "< 1 MB"), 18, Ui.WHITE, false);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+            tl.leftMargin = Ui.dp(this, 12);
+            row.addView(t, tl);
+            row.addView(Ui.buttonFit(this, "🗑 Usuń", Ui.RED, 18, v -> {
+                o.dismiss();
+                reopenUninstall = true;
+                try {
+                    startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + ai.packageName)));
+                } catch (Exception e) {
+                    reopenUninstall = false;
+                    toast("Nie da się usunąć: " + e.getMessage());
+                }
+            }), new LinearLayout.LayoutParams(Ui.dp(this, 140), Ui.dp(this, 56)));
+            col.addView(row);
+        }
+        o.view(col);
         o.cancel("✖ Zamknij");
         o.show();
     }
