@@ -200,6 +200,10 @@ public class YanOkno extends AccessibilityService {
 
         String dump = android.text.TextUtils.join(" | ", texts);
         String ids = hay.toString();
+        if (Yanosik.WAZE) {
+            wazeLog(dump, ids);
+            return; // test Waze: tylko zapisujemy, nic nie idzie na radio
+        }
         String sig = dump + " #" + ids;
         if (!sig.equals(lastDump)) {
             lastDump = sig;
@@ -246,6 +250,32 @@ public class YanOkno extends AccessibilityService {
         lastDistAt = now;
         activeKind = "?";
         classifyNow(d, distM, false);
+    }
+
+    private long wazeShotAt;
+
+    /**
+     * TEST Waze: zapisuje do dziennika, co Waze ma na ekranie. Liczby (odległości, godziny) nie liczą się
+     * jako zmiana – inaczej dziennik zapełniłby się co sekundę; zapis jest, gdy zmienią się słowa.
+     * Gdy w tekście jest coś o policji / radarze / zagrożeniu – oznacza to i robi zrzut ekranu (max co 15 s).
+     */
+    private void wazeLog(String dump, String ids) {
+        String sig = (dump + " #" + ids).replaceAll("\\d+", "#");
+        if (sig.equals(lastDump)) return;
+        lastDump = sig;
+        String all = (dump + " " + ids).toLowerCase(Locale.ROOT);
+        String kind = null;
+        if (all.matches("(?s).*(policj|police|patrol|kontrol|radiow|nieoznak).*")) kind = "POLICJA";
+        else if (all.matches("(?s).*(fotoradar|radar|kamer|camera|pomiar|odcink).*")) kind = "RADAR";
+        else if (all.matches("(?s).*(wypad|kolizj|zagroż|zagroz|hazard|niebezp|przeszk|obiekt na|pojazd na|zatrzym|roboty|prace drog|korek|zwierz|dziur|zamkni|oblodz|mgł|mgl).*")) kind = "ZAGROŻENIE";
+        Yanosik.add("[Waze] " + (kind != null ? "⚠ wygląda na: " + kind + " ⇒ " : "")
+                + cut(dump, 600) + (ids.isEmpty() ? "" : "  ·  " + cut(ids, 400)));
+        long now = System.currentTimeMillis();
+        if (kind != null && now - wazeShotAt > 15000) {
+            wazeShotAt = now;
+            overlay = null; // cały ekran
+            shot("waze_" + kind.toLowerCase(Locale.ROOT).replace("ż", "z"));
+        }
     }
 
     /** Rozpoznaj ikonkę; gdy wyszło tylko „po kolorze” (np. ikonki się przenikały) – spróbuj jeszcze raz po 1,5 s. */

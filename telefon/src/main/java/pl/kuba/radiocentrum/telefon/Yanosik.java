@@ -32,13 +32,40 @@ final class Yanosik {
     private static long pkgAt;
     private static final LinkedList<String> log = new LinkedList<>();
     private static String lastAlert = "";
+    private static String lastWazeNotif = "";
     private static long lastAlertAt;
     static volatile boolean startedByUs;
 
-    /** Nazwa pakietu zainstalowanego Yanosika (albo null). */
+    /**
+     * TEST: zamiast Yanosika obserwujemy Waze – zapisujemy do dziennika wszystko, co Waze pokazuje
+     * (teksty na ekranie + powiadomienia), żeby sprawdzić, czy podaje rodzaj zagrożenia słowami.
+     */
+    static final boolean WAZE = true;
+    static final String WAZE_PKG = "com.waze";
+
+    /** Nazwa obserwowanej aplikacji do komunikatów. */
+    static String name() {
+        return WAZE ? "Waze" : "Yanosik";
+    }
+
+    private static String nm(String s) {
+        return WAZE && s != null ? s.replace("Yanosika", "Waze").replace("Yanosik", "Waze") : s;
+    }
+
+    /** Nazwa pakietu zainstalowanego Yanosika (albo Waze w trybie testu; null = brak). */
     static String pkg(Context c) {
         if (pkgCache != null && System.currentTimeMillis() - pkgAt < 60000) return pkgCache;
         String found = null;
+        if (WAZE) {
+            try {
+                c.getPackageManager().getPackageInfo(WAZE_PKG, 0);
+                found = WAZE_PKG;
+            } catch (Exception ignored) {
+            }
+            pkgCache = found;
+            pkgAt = System.currentTimeMillis();
+            return found;
+        }
         try {
             PackageManager pm = c.getPackageManager();
             Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -59,6 +86,7 @@ final class Yanosik {
     }
 
     static boolean isYanosik(Context c, String p) {
+        if (WAZE) return WAZE_PKG.equals(p);
         String y = pkg(c);
         return p != null && (p.equals(y) || p.toLowerCase(Locale.ROOT).contains("yanosik")
                 || p.toLowerCase(Locale.ROOT).contains("neptis"));
@@ -88,7 +116,7 @@ final class Yanosik {
         }
         if (Build.VERSION.SDK_INT >= 29 && !Settings.canDrawOverlays(s)) {
             add("Nie mogę włączyć Yanosika – brak kroku 5 (wyświetlanie nad aplikacjami)");
-            return "Yanosik: w aplikacji na telefonie zrób krok 5, wtedy włączy się sam";
+            return nm("Yanosik: w aplikacji na telefonie zrób krok 5, wtedy włączy się sam");
         }
         try {
             Intent i = s.getPackageManager().getLaunchIntentForPackage(y);
@@ -97,6 +125,7 @@ final class Yanosik {
             s.startActivity(i);
             startedByUs = true;
             add("Połączono z radiem – włączam Yanosika");
+            if (WAZE) return "🗺 Waze włączony na telefonie – zostaw go na ekranie (test)";
             // po chwili schowaj go (ekran główny telefonu), Yanosik działa dalej w tle
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                 try {
@@ -202,7 +231,12 @@ final class Yanosik {
         if (sub != null && !sub.toString().trim().isEmpty()) text = (text + " " + sub).trim();
         List<String> acts = new ArrayList<>();
         if (n.actions != null) for (Notification.Action a : n.actions) acts.add(String.valueOf(a.title));
-        add((sbn.isOngoing() ? "[stałe] " : "") + title + " | " + text + (acts.isEmpty() ? "" : " | przyciski: " + acts));
+        if (WAZE) { // Waze odświeża powiadomienie co chwilę (odległości) – zapisuj tylko, gdy zmienią się słowa
+            String sig = (title + "|" + text).replaceAll("\\d+", "#");
+            if (sig.equals(lastWazeNotif)) return null;
+            lastWazeNotif = sig;
+        }
+        add((WAZE ? "[Waze powiadomienie] " : "") + (sbn.isOngoing() ? "[stałe] " : "") + title + " | " + text + (acts.isEmpty() ? "" : " | przyciski: " + acts));
 
         String all = (title + " " + text).toLowerCase(Locale.ROOT);
         String kind;
@@ -358,6 +392,7 @@ final class Yanosik {
     }
 
     static synchronized void add(String s) {
+        s = nm(s);
         Date now = new Date();
         String t = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(now);
         log.addFirst(t + "  " + s);
