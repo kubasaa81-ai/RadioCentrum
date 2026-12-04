@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Bledy.install();
         RadioService.start(this);
         Store.load(this);
 

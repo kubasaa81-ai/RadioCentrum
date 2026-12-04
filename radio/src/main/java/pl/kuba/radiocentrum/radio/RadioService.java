@@ -97,6 +97,7 @@ public class RadioService extends Service implements Link.Handler {
         main = new Handler(Looper.getMainLooper());
         startForeground(1, buildNotification());
         Store.load(this);
+        Bledy.install(); // zapis błędów do Pobranych
         Mowa.init(this);
         Fotoradary.load(this);
         Fotoradary.start(this);
