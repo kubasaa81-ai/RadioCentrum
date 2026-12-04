@@ -25,7 +25,7 @@ final class Popup {
     private static Context app;
     private static View notifView, callView, alertView;
     private static String lastNum, lastName;
-    private static final Handler h = new Handler(Looper.getMainLooper());
+    static final Handler h = new Handler(Looper.getMainLooper());
     private static final Runnable autoHide = () -> hideNotif();
     private static final Runnable alertHide = () -> hideAlert();
 
@@ -255,7 +255,14 @@ final class Popup {
         }
         h.post(() -> {
             if ("shift".equals(kind) && alertView != null && !"shift".equals(alertKind)) return; // nie zasłaniaj ważniejszego
-            beep(kind);
+            boolean said = false;
+            if ("shift".equals(kind)) { // bieg głosem: „dwa”, „cztery” – od razu, bez czekania
+                try {
+                    said = BiegGlos.say(Integer.parseInt((text + "|||").split("\\|")[1].trim()));
+                } catch (Exception ignored) {
+                }
+            }
+            if (!said) beep(kind);
             if (!canDraw(app)) return;
             hideAlert();
             String low = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT);

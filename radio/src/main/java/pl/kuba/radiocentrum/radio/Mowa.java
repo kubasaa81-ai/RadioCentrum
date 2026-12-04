@@ -66,10 +66,17 @@ final class Mowa {
                         }
                     });
                     ready = true;
+                    if (polish) BiegGlos.prepare(app, tts); // nagraj „jeden… sześć” do podpowiedzi biegów
                 }
             });
         } catch (Exception ignored) {
         }
+    }
+
+    /** Koniec mówienia – oddaj dźwięk radiu. */
+    @SuppressWarnings("deprecation")
+    static void done() {
+        if (am != null) am.abandonAudioFocus(focus);
     }
 
     static boolean radioCanSpeak() {
