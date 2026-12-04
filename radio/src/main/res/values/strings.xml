@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="yan_radio_desc">Radio Centrum czyta ostrzeżenia z Yanosika (odległość i rodzaj) i pokazuje je w czarnym polu na Pulpicie. Czyta tylko okna Yanosika.</string>
+</resources>

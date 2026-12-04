@@ -119,14 +119,22 @@ public class MainActivity extends Activity {
         ulBox.setVisibility(View.GONE);
         col.addView(ulBox, lp(6));
 
-        col.addView(section("🗺 " + Yanosik.name() + " (ostrzeżenia na drodze)"), lp(18));
+        col.addView(section("🚓 Yanosik (ostrzeżenia na drodze)"), lp(18));
         yanButton = button("", 0xFFC62828, v -> {
             Prefs.setYanAuto(this, !Prefs.yanAuto(this));
             updateYanButton();
         });
-        col.addView(yanButton, lp(8));
-        updateYanButton();
-        col.addView(button("📋 Dziennik " + Yanosik.name() + " (co pokazywał)", 0xFF5E35B1, v -> yanLog()), lp(10));
+        if (Yanosik.NA_RADIU) {
+            TextView yi = text("✅ Yanosik działa na radiu – radio samo go włącza i pokazuje ostrzeżenia na Pulpicie. "
+                    + "Telefon niczego nie uruchamia.", 16, 0xFFB0BEC5, false);
+            yi.setPadding(dp(16), dp(10), dp(16), dp(10));
+            yi.setBackground(round(0xFF1E2A33, 14));
+            col.addView(yi, lp(8));
+        } else {
+            col.addView(yanButton, lp(8));
+            updateYanButton();
+        }
+        col.addView(button("📋 Dziennik (radio i telefon)", 0xFF5E35B1, v -> yanLog()), lp(10));
 
         col.addView(section("📡 Radio"), lp(18));
         col.addView(button("🔄 Wyślij ponownie wszystko do radia", 0xFF3949AB, v -> resend()), lp(8));

@@ -137,6 +137,7 @@ public class YanOkno extends AccessibilityService {
 
     /** Przegląda wszystkie okna Yanosika na ekranie i szuka ostrzeżenia z odległością. */
     private void scan() {
+        if (Yanosik.NA_RADIU) return; // ostrzeżenia czyta teraz samo radio
         lastScan = System.currentTimeMillis();
         idText.clear();
         List<String> texts = new ArrayList<>();

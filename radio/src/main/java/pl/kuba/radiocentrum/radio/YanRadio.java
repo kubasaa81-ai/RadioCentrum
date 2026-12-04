@@ -1,0 +1,239 @@
+package pl.kuba.radiocentrum.radio;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Yanosik zainstalowany NA RADIU: czyta jego okna (pływające okienko / mapę) i przenosi ostrzeżenia
+ * do czarnego pola na Pulpicie. Do tego sam uruchamia Yanosika po odpaleniu silnika i wraca na Pulpit.
+ * Włącza się w Ustawieniach radia → Ułatwienia dostępu → „Radio Centrum – ostrzeżenia Yanosika”.
+ */
+public class YanRadio extends AccessibilityService {
+
+    static volatile YanRadio instance;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private long lastScan;
+    private String lastDump = "";
+    private String alertKey = "";
+    private int lastDistM = -1;
+
+    @Override
+    protected void onServiceConnected() {
+        instance = this;
+        AccWatch.log("Odczyt Yanosika na radiu: WŁĄCZONY");
+    }
+
+    @Override
+    public void onDestroy() {
+        if (instance == this) instance = null;
+        super.onDestroy();
+    }
+
+    @Override
+    public void onInterrupt() {
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        long now = System.currentTimeMillis();
+        if (now - lastScan < 500) {
+            h.removeCallbacks(scanLater);
+            h.postDelayed(scanLater, 500);
+            return;
+        }
+        scan();
+    }
+
+    private final Runnable scanLater = this::scan;
+
+    // ---------------------------------------------------------------- odczyt
+
+    static boolean isYan(CharSequence pk) {
+        return pk != null && pk.toString().toLowerCase(Locale.ROOT).contains("yanosik");
+    }
+
+    private void scan() {
+        lastScan = System.currentTimeMillis();
+        List<String> texts = new ArrayList<>();
+        StringBuilder hay = new StringBuilder();
+        boolean found = false;
+        List<AccessibilityWindowInfo> ws = null;
+        try {
+            ws = getWindows();
+        } catch (Exception ignored) {
+        }
+        if (ws != null) {
+            for (AccessibilityWindowInfo w : ws) {
+                AccessibilityNodeInfo r = null;
+                try {
+                    r = w.getRoot();
+                } catch (Exception ignored) {
+                }
+                if (r == null) continue;
+                if (isYan(r.getPackageName())) {
+                    found = true;
+                    walk(r, texts, hay, 0, new int[]{0});
+                }
+                r.recycle();
+            }
+        }
+        if (!found) {
+            gone();
+            return;
+        }
+        String dump = android.text.TextUtils.join(" | ", texts);
+        String ids = hay.toString().trim();
+        // do dziennika (na telefonie) – tylko gdy zmienią się słowa, nie same liczby
+        String sig = (dump + " #" + ids).replaceAll("\\d+", "#");
+        if (!sig.equals(lastDump)) {
+            lastDump = sig;
+            AccWatch.log("[Yanosik] " + cut(dump, 400) + (ids.isEmpty() ? "" : "  ·  " + cut(ids, 300)));
+        }
+
+        // odległość: „900 m”, „1,2 km” albo „900” + „m”
+        int distM = -1;
+        for (int i = 0; i < texts.size() && distM < 0; i++) {
+            String t = nz(texts.get(i));
+            if (t.matches("(?i)\\d+([.,]\\d+)?\\s?(m|km)")) distM = dist(t);
+            else if (t.matches("\\d+([.,]\\d+)?") && i + 1 < texts.size()
+                    && nz(texts.get(i + 1)).matches("(?i)m|km")) distM = dist(t + " " + nz(texts.get(i + 1)));
+        }
+        if (distM < 0) {
+            gone();
+            return;
+        }
+        String all = (dump + " " + ids).toLowerCase(Locale.ROOT);
+        String kind = kindOf(all);
+        String label = labelOf(all);
+        // nowe ostrzeżenie: inny rodzaj albo skok odległości w górę (następny punkt)
+        String key = kind + "|" + label;
+        boolean jump = lastDistM >= 0 && distM > lastDistM + 300;
+        lastDistM = distM;
+        if (key.equals(alertKey) && !jump) return;
+        alertKey = key;
+        AccWatch.log("➡ Pulpit: " + (label.isEmpty() ? kind : label) + " za " + distM + " m");
+        Popup.showAlert(this, kind, all, distM, label);
+    }
+
+    private void gone() {
+        alertKey = "";
+        lastDistM = -1;
+    }
+
+    private static String kindOf(String low) {
+        if (low.matches("(?s).*(policj|kontrol|patrol|radiow|nieoznak|inspekc|itd).*")) return "police";
+        if (low.matches("(?s).*(fotoradar|radar|odcink|pomiar|kamer).*")) return "cam";
+        return "danger";
+    }
+
+    /** Napis z Yanosika, jeśli podał rodzaj słowami; pusty = napis dobierze Pulpit po rodzaju. */
+    private static String labelOf(String low) {
+        String[][] w = {
+                {"odcinkow", "Odcinkowy pomiar"}, {"fotoradar", "Fotoradar"}, {"nieoznak", "Nieoznakowana policja"},
+                {"kontrol", "Kontrola prędkości"}, {"inspekc", "Inspekcja"}, {"wypad", "Wypadek"},
+                {"robot", "Roboty drogowe"}, {"prace drog", "Roboty drogowe"}, {"korek", "Korek"},
+                {"utrudn", "Utrudnienie"}, {"zatrzyman", "Zatrzymany pojazd"}, {"zwierz", "Zwierzę na drodze"},
+                {"zagroż", "Zagrożenie"}};
+        for (String[] x : w) if (low.contains(x[0])) return x[1];
+        return "";
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s.replaceAll("[\\u00A0\\u202F\\u2007\\u2009]", " ").trim();
+    }
+
+    private static int dist(String s) {
+        Matcher m = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(km|m)", Pattern.CASE_INSENSITIVE).matcher(nz(s));
+        if (!m.find()) return -1;
+        double v = Double.parseDouble(m.group(1).replace(',', '.'));
+        return (int) Math.round(m.group(2).equalsIgnoreCase("km") ? v * 1000 : v);
+    }
+
+    private void walk(AccessibilityNodeInfo n, List<String> texts, StringBuilder hay, int depth, int[] cnt) {
+        if (n == null || depth > 30 || cnt[0]++ > 400) return;
+        CharSequence t = n.getText();
+        if (t != null && t.toString().trim().length() > 0) texts.add(t.toString().trim());
+        CharSequence d = n.getContentDescription();
+        if (d != null && d.toString().trim().length() > 0) hay.append(d.toString().trim()).append(' ');
+        String id = n.getViewIdResourceName();
+        if (id != null) {
+            int k = id.indexOf(":id/");
+            hay.append(k >= 0 ? id.substring(k + 4) : id).append(' ');
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = null;
+            try {
+                c = n.getChild(i);
+            } catch (Exception ignored) {
+            }
+            if (c == null) continue;
+            walk(c, texts, hay, depth + 1, cnt);
+            c.recycle();
+        }
+    }
+
+    private static String cut(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max) + "…";
+    }
+
+    // ---------------------------------------------------------------- uruchamianie
+
+    /** Nazwa pakietu Yanosika zainstalowanego w radiu (albo null). */
+    static String pkg(Context c) {
+        try {
+            for (android.content.pm.ApplicationInfo ai : c.getPackageManager().getInstalledApplications(0)) {
+                if (ai.packageName.toLowerCase(Locale.ROOT).contains("yanosik")
+                        && c.getPackageManager().getLaunchIntentForPackage(ai.packageName) != null) return ai.packageName;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static long startedAt;
+
+    /** Silnik odpalony: włącz Yanosika w radiu, a po chwili wróć na Pulpit (Yanosik działa w tle). */
+    static void start(Context c) {
+        if (c == null || System.currentTimeMillis() - startedAt < 60000) return;
+        String p = pkg(c);
+        if (p == null) {
+            AccWatch.log("Nie ma Yanosika w radiu");
+            return;
+        }
+        startedAt = System.currentTimeMillis();
+        final Context app = c.getApplicationContext();
+        Handler hh = new Handler(Looper.getMainLooper());
+        hh.postDelayed(() -> {
+            try {
+                Intent i = app.getPackageManager().getLaunchIntentForPackage(p);
+                if (i != null) {
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    app.startActivity(i);
+                    AccWatch.log("Włączam Yanosika w radiu");
+                }
+            } catch (Exception e) {
+                AccWatch.log("Nie udało się włączyć Yanosika w radiu: " + e.getMessage());
+            }
+        }, 4000);
+        hh.postDelayed(() -> { // Yanosik wystartował – Pulpit z powrotem na wierzch
+            try {
+                app.startActivity(new Intent(app, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        .putExtra(MainActivity.EXTRA_HOME, true));
+            } catch (Exception ignored) {
+            }
+        }, 16000);
+    }
+}

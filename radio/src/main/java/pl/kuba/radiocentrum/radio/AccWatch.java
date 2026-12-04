@@ -285,6 +285,7 @@ final class AccWatch {
         lampOff = false;
         log("➡ WŁĄCZENIE (" + why + ") – włączam Yanosika");
         RadioService.sendToPhone(J.obj("t", "car_on"));
+        YanRadio.start(RadioService.instance); // Yanosik zainstalowany w radiu
     }
 
     static void log(String s) {

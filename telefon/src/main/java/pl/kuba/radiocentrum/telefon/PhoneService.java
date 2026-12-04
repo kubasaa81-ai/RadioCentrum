@@ -372,6 +372,7 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     private final Runnable yanStop = new Runnable() {
         @Override
         public void run() {
+            if (Yanosik.NA_RADIU) return; // Yanosik jest na radiu
             if (isConnected() && !carOff) {
                 yanTries = 0;
                 return;

@@ -40,7 +40,9 @@ final class Yanosik {
      * TEST: zamiast Yanosika obserwujemy Waze – zapisujemy do dziennika wszystko, co Waze pokazuje
      * (teksty na ekranie + powiadomienia), żeby sprawdzić, czy podaje rodzaj zagrożenia słowami.
      */
-    static final boolean WAZE = true;
+    static final boolean WAZE = false;
+    /** Yanosik działa teraz NA RADIU – telefon niczego nie włącza ani nie wyłącza. */
+    static final boolean NA_RADIU = true;
     static final String WAZE_PKG = "com.waze";
 
     /** Nazwa obserwowanej aplikacji do komunikatów. */
@@ -107,6 +109,7 @@ final class Yanosik {
 
     /** Telefon połączył się z radiem – uruchom Yanosika i schowaj go w tło. */
     static String start(final PhoneService s) {
+        if (NA_RADIU) return null;
         if (!Prefs.yanAuto(s)) return null;
         final String y = pkg(s);
         if (y == null) return null;
@@ -144,6 +147,7 @@ final class Yanosik {
 
     /** Radio rozłączone na dłużej – wyłącz Yanosika. force = test z przycisku. */
     static String stop(PhoneService s, boolean force) {
+        if (NA_RADIU) return "Yanosik działa na radiu – telefon go nie wyłącza";
         if (!force && !Prefs.yanAuto(s)) return "Wyłączanie Yanosika jest wyłączone w ustawieniach";
         String y = pkg(s);
         if (y == null) return "Nie znalazłem Yanosika w telefonie";
@@ -197,6 +201,7 @@ final class Yanosik {
 
     /** Otwiera na chwilę aplikację „Koniec jazdy” – uruchamia procedurę Samsunga, która zamyka Yanosika. */
     static String koniec(Context c) {
+        if (NA_RADIU) return null;
         try {
             Intent i = c.getPackageManager().getLaunchIntentForPackage("pl.kuba.radiocentrum.koniec");
             if (i == null) {

@@ -1283,6 +1283,19 @@ public class MainActivity extends Activity {
                 o.btn("⚙ Ustawienia", Ui.SLATE, true, () -> show(T_SETTINGS)));
         o.row(o.btn("🛠 Narzędzia radia", 0xFF00695C, true, this::tools),
                 o.btn("🗑 Usuń aplikacje", Ui.RED, true, this::uninstallMenu));
+        o.row(o.btn(YanRadio.instance != null ? "🚓 Yanosik → Pulpit: WŁĄCZONE ✔" : "🚓 Yanosik → Pulpit: włącz odczyt",
+                0xFF1565C0, true, () -> {
+                    if (YanRadio.instance != null) {
+                        toast("Odczyt Yanosika już działa ✅");
+                        return;
+                    }
+                    toast("Ułatwienia dostępu → „Radio Centrum – ostrzeżenia Yanosika” → włącz");
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    } catch (Exception e) {
+                        toast("Nie mogę otworzyć ustawień: " + e.getMessage());
+                    }
+                }));
         o.cancel("✖ Zamknij");
         o.show();
     }
