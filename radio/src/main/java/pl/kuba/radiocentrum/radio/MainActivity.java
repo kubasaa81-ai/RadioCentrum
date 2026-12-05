@@ -167,6 +167,10 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
         if (mapView != null) startLocation();
+        if (splitAfterHelper) { // wrócił z ustawień pomocnika
+            splitAfterHelper = false;
+            tickH.postDelayed(() -> YanRadio.splitWith(this, YanRadio.WAZE, "Waze"), 800);
+        }
     }
 
     @Override
@@ -2057,10 +2061,32 @@ public class MainActivity extends Activity {
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.addView(Ui.buttonFit(this, "➕ Dodaj / usuń", Ui.TEAL, 18, v -> chooseHomeApps()),
                 Ui.lp(0, Ui.dp(this, 56), 1, this, 4));
+        if (YanRadio.installed(this, YanRadio.WAZE)) {
+            bottom.addView(Ui.buttonFit(this, "🗺 Waze obok", 0xFF0277BD, 18, v -> wazeObok()),
+                    Ui.lp(0, Ui.dp(this, 56), 1, this, 4));
+        }
         bottom.addView(Ui.buttonFit(this, "☰ Więcej", Ui.SLATE, 18, v -> moreMenu()),
                 Ui.lp(Ui.dp(this, 150), Ui.dp(this, 56), 0, this, 4));
         col.addView(bottom);
         return col;
+    }
+
+    private boolean splitAfterHelper;
+
+    /** Przycisk „Waze obok”: pomocnik działa → dziel ekran; wyłączony → ustawienia, a po powrocie dzielimy sami. */
+    private void wazeObok() {
+        if (YanRadio.instance != null || inSplitNow()) {
+            YanRadio.splitWith(this, YanRadio.WAZE, "Waze");
+            return;
+        }
+        splitAfterHelper = true;
+        toast("Włącz „Radio Centrum – pomocnik” i wróć strzałką – ekran podzieli się sam");
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (Exception e) {
+            splitAfterHelper = false;
+            toast("Nie mogę otworzyć ustawień: " + e.getMessage());
+        }
     }
 
     /** Lista wszystkich aplikacji – kliknięcie zaznacza / odznacza. */
