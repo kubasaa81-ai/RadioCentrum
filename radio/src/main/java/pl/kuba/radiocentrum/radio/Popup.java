@@ -351,6 +351,7 @@ final class Popup {
                 }
                 if (sk.show(kind, icon, label, sub, accent, sh != null ? 3000 : 20000)) return;
             }
+            if (sh != null) return; // bieg poza Pulpitem: tylko głos, bez okienka na innych aplikacjach
 
             LinearLayout card = card(accent);
             card.setGravity(Gravity.CENTER_HORIZONTAL);

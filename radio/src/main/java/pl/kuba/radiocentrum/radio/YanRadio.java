@@ -28,6 +28,8 @@ public class YanRadio extends AccessibilityService {
     private String lastDump = "";
     private String alertKey = "";
     private int lastDistM = -1;
+    private long alertAt;
+    private final java.util.HashMap<String, Long> recent = new java.util.HashMap<>();
 
     @Override
     protected void onServiceConnected() {
@@ -119,10 +121,24 @@ public class YanRadio extends AccessibilityService {
         String label = labelOf(all);
         // nowe ostrzeżenie: inny rodzaj albo skok odległości w górę (następny punkt)
         String key = kind + "|" + label;
-        boolean jump = lastDistM >= 0 && distM > lastDistM + 300;
+        boolean jump = lastDistM >= 0 && distM > lastDistM + 1000; // wyraźnie następny punkt
         lastDistM = distM;
-        if (key.equals(alertKey) && !jump) return;
+        long now = System.currentTimeMillis();
+        if (key.equals(alertKey) && (!jump || now - alertAt < 60000)) return;
+        // to samo ostrzeżenie co niedawno – nie powtarzaj przez 3 min
+        Long was = recent.get(key);
+        if (was != null && now - was < 180000 && !jump) {
+            alertKey = key;
+            return;
+        }
         alertKey = key;
+        alertAt = now;
+        recent.put(key, now);
+        // Yanosik jest na ekranie – sam pokazuje i mówi; nie zasłaniamy go swoim okienkiem
+        if (Boolean.TRUE.equals(yanOnTop())) {
+            AccWatch.log("Yanosik na ekranie – ostrzeżenie bez okienka: " + (label.isEmpty() ? kind : label));
+            return;
+        }
         AccWatch.log("➡ Pulpit: " + (label.isEmpty() ? kind : label) + " za " + distM + " m");
         Popup.showAlert(this, kind, all, distM, label);
     }
