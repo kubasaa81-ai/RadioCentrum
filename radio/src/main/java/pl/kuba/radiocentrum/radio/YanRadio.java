@@ -266,44 +266,92 @@ public class YanRadio extends AccessibilityService {
         }, 16000);
     }
 
+    private static void say(Context app, String t) {
+        AccWatch.log(t);
+        try {
+            android.widget.Toast.makeText(app, t, android.widget.Toast.LENGTH_LONG).show();
+        } catch (Exception ignored) {
+        }
+    }
+
     /**
      * Podzielony ekran: Pulpit po lewej, Yanosik po prawej.
-     * 1) Pulpit na wierzch, 2) usługa ułatwień dostępu „przypina” go do lewej połowy,
-     * 3) Yanosik otwierany „obok” (FLAG_ACTIVITY_LAUNCH_ADJACENT) w prawej połowie.
+     * Sposób 1: Pulpit otwierany od razu „w lewej połowie” (opcja startu okna).
+     * Sposób 2 (gdy 1 nie zadziała): usługa ułatwień dostępu robi to samo co przytrzymanie „ostatnich aplikacji”.
+     * Na koniec Yanosik otwierany „obok” (FLAG_ACTIVITY_LAUNCH_ADJACENT) w prawej połowie.
      */
     static void splitWithYan(Context c) {
         final Context app = c.getApplicationContext();
         final String p = pkg(app);
         if (p == null) {
-            AccWatch.log("Nie ma Yanosika w radiu");
+            say(app, "Nie ma Yanosika w radiu");
             return;
         }
-        Handler hh = new Handler(Looper.getMainLooper());
-        try {
-            app.startActivity(new Intent(app, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                    .putExtra(MainActivity.EXTRA_HOME, true));
-        } catch (Exception ignored) {
-        }
+        final Handler hh = new Handler(Looper.getMainLooper());
         if (MainActivity.inSplit()) { // już podzielony – tylko Yanosik obok
-            hh.postDelayed(() -> launchAdjacent(app, p), 600);
+            launchAdjacent(app, p);
             return;
         }
-        YanRadio y = instance;
-        if (y == null || android.os.Build.VERSION.SDK_INT < 24) {
-            android.widget.Toast.makeText(app, "Włącz w ☰ Więcej „Yanosik → Pulpit: włącz odczyt” – bez tego radio nie podzieli ekranu",
-                    android.widget.Toast.LENGTH_LONG).show();
+        if (android.os.Build.VERSION.SDK_INT < 24) {
+            say(app, "Ten Android nie umie dzielić ekranu");
             return;
         }
+        boolean way1 = dockPulpit(app);
         hh.postDelayed(() -> {
-            boolean ok = false;
+            if (MainActivity.inSplit()) {
+                say(app, "Ekran podzielony – otwieram Yanosika obok");
+                launchAdjacent(app, p);
+                return;
+            }
+            YanRadio y = instance;
+            if (y == null) {
+                say(app, (way1 ? "Sposób 1 nie zadziałał. " : "")
+                        + "Włącz w ☰ Więcej „Yanosik → Pulpit: włącz odczyt” – wtedy radio podzieli ekran samo");
+                return;
+            }
             try {
-                ok = y.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+                app.startActivity(new Intent(app, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             } catch (Exception ignored) {
             }
-            AccWatch.log(ok ? "Dzielę ekran: Pulpit + Yanosik" : "Radio nie pozwoliło podzielić ekranu");
-            if (ok) hh.postDelayed(() -> launchAdjacent(app, p), 1500);
-        }, 1200);
+            hh.postDelayed(() -> {
+                boolean ok = false;
+                try {
+                    ok = y.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+                } catch (Exception ignored) {
+                }
+                if (!ok) {
+                    say(app, "Radio nie pozwoliło podzielić ekranu (sposób 2)");
+                    return;
+                }
+                hh.postDelayed(() -> {
+                    say(app, MainActivity.inSplit() ? "Ekran podzielony – otwieram Yanosika obok"
+                            : "Podział ekranu włączony – otwieram Yanosika obok");
+                    launchAdjacent(app, p);
+                }, 1500);
+            }, 900);
+        }, 1500);
+    }
+
+    /** Sposób 1: otwórz Pulpit od razu jako lewą (główną) połowę podzielonego ekranu. */
+    private static boolean dockPulpit(Context app) {
+        try {
+            android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+            java.lang.reflect.Method m = android.app.ActivityOptions.class
+                    .getMethod("setLaunchWindowingMode", int.class);
+            m.invoke(o, 3); // WINDOWING_MODE_SPLIT_SCREEN_PRIMARY
+            app.startActivity(new Intent(app, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), o.toBundle());
+            return true;
+        } catch (Throwable t) {
+            AccWatch.log("Sposób 1 podziału niedostępny: " + t);
+            try {
+                app.startActivity(new Intent(app, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            } catch (Exception ignored) {
+            }
+            return false;
+        }
     }
 
     private static void launchAdjacent(Context app, String p) {
