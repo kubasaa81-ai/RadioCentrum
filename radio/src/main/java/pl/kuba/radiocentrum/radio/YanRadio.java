@@ -253,6 +253,10 @@ public class YanRadio extends AccessibilityService {
         }, 4000);
         hh.postDelayed(() -> { // Yanosik wystartował – Pulpit z powrotem, ale tylko jeśli Yanosik dalej jest na wierzchu
             if (Boolean.FALSE.equals(yanOnTop())) return; // kierowca już przełączył na coś innego – nie ruszamy
+            if (Prefs.yanSplit(app) && instance != null) { // Pulpit po lewej, Yanosik obok
+                splitWithYan(app);
+                return;
+            }
             try {
                 app.startActivity(new Intent(app, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -260,5 +264,56 @@ public class YanRadio extends AccessibilityService {
             } catch (Exception ignored) {
             }
         }, 16000);
+    }
+
+    /**
+     * Podzielony ekran: Pulpit po lewej, Yanosik po prawej.
+     * 1) Pulpit na wierzch, 2) usługa ułatwień dostępu „przypina” go do lewej połowy,
+     * 3) Yanosik otwierany „obok” (FLAG_ACTIVITY_LAUNCH_ADJACENT) w prawej połowie.
+     */
+    static void splitWithYan(Context c) {
+        final Context app = c.getApplicationContext();
+        final String p = pkg(app);
+        if (p == null) {
+            AccWatch.log("Nie ma Yanosika w radiu");
+            return;
+        }
+        Handler hh = new Handler(Looper.getMainLooper());
+        try {
+            app.startActivity(new Intent(app, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    .putExtra(MainActivity.EXTRA_HOME, true));
+        } catch (Exception ignored) {
+        }
+        if (MainActivity.inSplit()) { // już podzielony – tylko Yanosik obok
+            hh.postDelayed(() -> launchAdjacent(app, p), 600);
+            return;
+        }
+        YanRadio y = instance;
+        if (y == null || android.os.Build.VERSION.SDK_INT < 24) {
+            android.widget.Toast.makeText(app, "Włącz w ☰ Więcej „Yanosik → Pulpit: włącz odczyt” – bez tego radio nie podzieli ekranu",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        hh.postDelayed(() -> {
+            boolean ok = false;
+            try {
+                ok = y.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+            } catch (Exception ignored) {
+            }
+            AccWatch.log(ok ? "Dzielę ekran: Pulpit + Yanosik" : "Radio nie pozwoliło podzielić ekranu");
+            if (ok) hh.postDelayed(() -> launchAdjacent(app, p), 1500);
+        }, 1200);
+    }
+
+    private static void launchAdjacent(Context app, String p) {
+        try {
+            Intent i = app.getPackageManager().getLaunchIntentForPackage(p);
+            if (i == null) return;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+            app.startActivity(i);
+        } catch (Exception e) {
+            AccWatch.log("Nie udało się otworzyć Yanosika obok: " + e.getMessage());
+        }
     }
 }

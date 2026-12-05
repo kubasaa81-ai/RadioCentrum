@@ -69,6 +69,15 @@ final class Prefs {
     }
 
     /** Po starcie radia włącz w tle radio FM. */
+    /** Przy starcie: Pulpit po lewej, Yanosik obok (podzielony ekran). */
+    static boolean yanSplit(Context c) {
+        return c.getSharedPreferences("rc", Context.MODE_PRIVATE).getBoolean("yanSplit", true);
+    }
+
+    static void setYanSplit(Context c, boolean v) {
+        c.getSharedPreferences("rc", Context.MODE_PRIVATE).edit().putBoolean("yanSplit", v).apply();
+    }
+
     static boolean fmAuto(Context c) {
         return c.getSharedPreferences("rc", Context.MODE_PRIVATE).getBoolean("fmAuto", true);
     }

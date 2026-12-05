@@ -315,6 +315,7 @@ public class MainActivity extends Activity {
     private Button tabKeypad, tabCalls, tabContacts;
     private boolean resumed;
     private LinearLayout homeAlert;
+    private FrameLayout homeMapBox, homeRowWrap;
     private String homeKind = "";
     private final Runnable homeAlertHide = () -> {
         if (homeAlert != null) homeAlert.setVisibility(View.GONE);
@@ -379,6 +380,8 @@ public class MainActivity extends Activity {
             tabContacts.setBackground(Ui.round(this, idx == T_CONTACTS ? Ui.GREEN : Ui.SLATE, 14));
         }
         homeAlert = null;
+        homeMapBox = null;
+        homeRowWrap = null;
         tickH.removeCallbacks(homeAlertHide);
         String[] titles = {"", "🔔 Powiadomienia", "📞 Połączenia", "📒 Kontakty", "⌨ Klawiatura", "⚙ Ustawienia", "📱 Aplikacje"};
         if (idx >= 0 && idx < titles.length) screenTitle.setText(titles[idx]);
@@ -1160,13 +1163,17 @@ public class MainActivity extends Activity {
 
         // po prawej: żywa mapa z pozycją auta; ostrzeżenia (Yanosik, biegi) w czarnym polu na dole mapy
         row.addView(buildHomeMap(), Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1, this, 4));
+        homeRowWrap = new FrameLayout(this);
+        homeRowWrap.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
         // na dole: stan połączenia + aplikacje do uruchomienia w jednym pasku
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        page.addView(homeRowWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         page.addView(buildHomeBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 Ui.dp(this, 84)));
+        applySplit(inSplitNow());
         refreshHomeData();
         return page;
     }
@@ -1296,6 +1303,12 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         toast("Nie mogę otworzyć ustawień: " + e.getMessage());
                     }
+                }));
+        o.row(o.btn("🗺 Yanosik obok – teraz", 0xFF2E7D32, true, () -> YanRadio.splitWithYan(this)),
+                o.btn(Prefs.yanSplit(this) ? "Przy starcie obok: TAK ✔" : "Przy starcie obok: NIE", Ui.SLATE, true, () -> {
+                    Prefs.setYanSplit(this, !Prefs.yanSplit(this));
+                    toast(Prefs.yanSplit(this) ? "Przy starcie Yanosik otworzy się obok Pulpitu"
+                            : "Przy starcie Yanosik tylko w tle, Pulpit na cały ekran");
                 }));
         o.cancel("✖ Zamknij");
         o.show();
@@ -1808,8 +1821,53 @@ public class MainActivity extends Activity {
 
     /** Prawa strona Pulpitu: tylko wybrane aplikacje + „Dodaj / usuń aplikacje”. */
     /** Prawa część Pulpitu: mapa (pozycja auta, fotoradary z bazy) + pole ostrzeżeń na dole mapy. */
+    /** Czy Pulpit jest teraz w podzielonym ekranie (np. obok Yanosika). */
+    private boolean inSplitNow() {
+        return android.os.Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode();
+    }
+
+    static boolean inSplit() {
+        MainActivity a = active;
+        return a != null && a.inSplitNow();
+    }
+
+    @Override
+    public void onMultiWindowModeChanged(boolean multi) {
+        super.onMultiWindowModeChanged(multi);
+        applySplit(multi);
+    }
+
+    /**
+     * Podzielony ekran (Yanosik obok): nasza mapa niepotrzebna – chowamy ją, dane dostają całą szerokość,
+     * a czarne pole ostrzeżeń przechodzi na dół karty z danymi. Pełny ekran: mapa wraca na prawo.
+     */
+    private void applySplit(boolean multi) {
+        if (homeMapBox == null || homeRowWrap == null || homeAlert == null) return;
+        ViewGroup par = (ViewGroup) homeAlert.getParent();
+        if (multi) {
+            homeMapBox.setVisibility(View.GONE);
+            if (par != homeRowWrap) {
+                if (par != null) par.removeView(homeAlert);
+                FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        Ui.dp(this, 130), Gravity.BOTTOM);
+                ap.setMargins(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 10));
+                homeRowWrap.addView(homeAlert, ap);
+            }
+        } else {
+            homeMapBox.setVisibility(View.VISIBLE);
+            if (par != homeMapBox) {
+                if (par != null) par.removeView(homeAlert);
+                FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        Ui.dp(this, 140), Gravity.BOTTOM);
+                ap.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 6));
+                homeMapBox.addView(homeAlert, ap);
+            }
+        }
+    }
+
     private View buildHomeMap() {
         FrameLayout box = new FrameLayout(this);
+        homeMapBox = box;
         android.graphics.drawable.GradientDrawable g = Ui.round(this, 0xFF12352B, 20);
         g.setStroke(Ui.dp(this, 3), 0xFF1E88E5);
         box.setBackground(g);
