@@ -183,6 +183,10 @@ public class MainActivity extends Activity {
 
     private void handleIntent(Intent i) {
         if (i == null) return;
+        if (Intent.ACTION_MAIN.equals(i.getAction()) && i.hasCategory(Intent.CATEGORY_LAUNCHER)
+                && (inSplitNow() || splitFlag)) { // ikona Radio Centrum przy podzielonym ekranie → cały ekran
+            tickH.postDelayed(this::fullScreen, 300);
+        }
         if (i.getBooleanExtra(EXTRA_HOME, false)) { // koniec rozmowy → Pulpit
             i.removeExtra(EXTRA_HOME);
             show(T_HOME);
@@ -324,6 +328,23 @@ public class MainActivity extends Activity {
     private LinearLayout homeAlert;
     private FrameLayout homeMapBox, homeRowWrap;
     private View homeAppsCol;
+    private Button homeFullBtn;
+    private TextView homeHint;
+
+    /** Koniec podziału ekranu: Pulpit (lewa połowa) rozszerza się na cały ekran. */
+    void fullScreen() {
+        if (!inSplitNow() && !inSplit()) return;
+        YanRadio y = YanRadio.instance;
+        if (y == null) {
+            toast("Włącz pomocnika – bez niego radio nie zmieni podziału ekranu");
+            return;
+        }
+        try {
+            y.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+        } catch (Exception e) {
+            toast("Nie udało się: " + e.getMessage());
+        }
+    }
     private String homeKind = "";
     private final Runnable homeAlertHide = () -> {
         if (homeAlert != null) homeAlert.setVisibility(View.GONE);
@@ -391,6 +412,8 @@ public class MainActivity extends Activity {
         homeMapBox = null;
         homeRowWrap = null;
         homeAppsCol = null;
+        homeFullBtn = null;
+        homeHint = null;
         homeWazeBtn = null;
         tickH.removeCallbacks(homeAlertHide);
         String[] titles = {"", "🔔 Powiadomienia", "📞 Połączenia", "📒 Kontakty", "⌨ Klawiatura", "⚙ Ustawienia", "📱 Aplikacje"};
@@ -1164,6 +1187,10 @@ public class MainActivity extends Activity {
         TextView hintTrip = Ui.text(this, "Przytrzymaj „Dystans trasy”, aby wyzerować", 12, 0xFF78909C, false);
         hintTrip.setGravity(Gravity.CENTER);
         left.addView(hintTrip);
+        homeFullBtn = Ui.buttonFit(this, "⛶ Pulpit na cały ekran", 0xFF0277BD, 17, v -> fullScreen());
+        homeFullBtn.setVisibility(View.GONE);
+        left.addView(homeFullBtn, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 48), 0, this, 4));
+        homeHint = hintTrip;
         homeStatus = Ui.text(this, "", 17, Ui.WHITE, true);
         homeStatus.setPadding(0, Ui.dp(this, 6), 0, 0);
         left.addView(homeStatus);
@@ -1877,6 +1904,8 @@ public class MainActivity extends Activity {
     private void applySplit(boolean multi) {
         // podzielony ekran (Waze obok): przyciski aplikacji chowamy, dane auta na całą lewą połowę
         if (homeAppsCol != null) homeAppsCol.setVisibility(multi ? View.GONE : View.VISIBLE);
+        if (homeFullBtn != null) homeFullBtn.setVisibility(multi ? View.VISIBLE : View.GONE);
+        if (homeHint != null) homeHint.setVisibility(multi ? View.GONE : View.VISIBLE);
     }
 
     private View buildHomeMap() {
