@@ -606,8 +606,8 @@ final class Popup {
             android.media.AudioManager.OnAudioFocusChangeListener fl = f -> {
             };
             try {
-                if (am != null) am.requestAudioFocus(fl, android.media.AudioManager.STREAM_MUSIC,
-                        android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                if (am != null && !"shift".equals(kind)) am.requestAudioFocus(fl, android.media.AudioManager.STREAM_MUSIC,
+                        android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK); // bieg: radia nie ruszamy
                 int rate = 44100;
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
                 if ("shift".equals(kind)) {

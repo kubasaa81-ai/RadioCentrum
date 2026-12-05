@@ -131,27 +131,55 @@ final class BiegGlos {
     @SuppressWarnings("deprecation")
     static boolean say(int gear) {
         if (gear < 1 || gear >= WORDS.length || pcm[gear] == null) return false;
-        final byte[] d = pcm[gear];
+        final byte[] word = pcm[gear];
         final int sr = rate[gear];
         new Thread(() -> {
-            // dokładnie jak pikanie: własny „słuchacz” na każde odtworzenie, bez efektów dźwięku,
-            // na koniec zawsze oddajemy dźwięk – radio/muzyka wraca do normalnej głośności
-            AudioManager.OnAudioFocusChangeListener fl = f -> {
-            };
+            // NIE zabieramy dźwięku radiu (bez „audio focus”) – fabryczne radio FM nie dostaje sygnału
+            // „przestań grać”, więc nic go nie wyłącza; słowo jest po prostu dokładane do tego, co gra.
+            // Na początku 0,25 s ciszy: radio w tym czasie przełącza tor dźwięku i nie ucina początku słowa.
+            int lead = sr / 4 * 2;
+            byte[] d = new byte[lead + word.length];
+            System.arraycopy(word, 0, d, lead, word.length);
+            int frames = d.length / 2;
             AudioTrack t = null;
             try {
-                if (am != null) am.requestAudioFocus(fl, AudioManager.STREAM_MUSIC,
-                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
-                t = new AudioTrack(AudioManager.STREAM_MUSIC, sr, AudioFormat.CHANNEL_OUT_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT, d.length, AudioTrack.MODE_STATIC);
+                if (android.os.Build.VERSION.SDK_INT >= 23) {
+                    t = new AudioTrack.Builder()
+                            .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build())
+                            .setAudioFormat(new AudioFormat.Builder()
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                    .setSampleRate(sr)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .build())
+                            .setTransferMode(AudioTrack.MODE_STATIC)
+                            .setBufferSizeInBytes(d.length)
+                            .build();
+                } else {
+                    t = new AudioTrack(AudioManager.STREAM_MUSIC, sr, AudioFormat.CHANNEL_OUT_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT, d.length, AudioTrack.MODE_STATIC);
+                }
                 t.write(d, 0, d.length);
                 t.setStereoVolume(1f, 1f);
                 t.play();
-                Thread.sleep(d.length * 1000L / (sr * 2L) + 200);
+                // czekaj, aż naprawdę doodtwarza do końca (nie „na oko”) – wtedy nie ucina końcówki
+                long limit = System.currentTimeMillis() + frames * 1000L / sr + 2500;
+                while (System.currentTimeMillis() < limit) {
+                    if (t.getPlaybackHeadPosition() >= frames) break;
+                    Thread.sleep(30);
+                }
+                Thread.sleep(150);
             } catch (Throwable ignored) {
             } finally {
-                if (t != null) t.release();
-                if (am != null) am.abandonAudioFocus(fl);
+                if (t != null) {
+                    try {
+                        t.stop();
+                    } catch (Throwable ignored) {
+                    }
+                    t.release();
+                }
             }
         }, "rc-bieg").start();
         return true;

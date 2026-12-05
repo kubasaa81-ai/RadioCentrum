@@ -381,6 +381,7 @@ final class Auto {
 
     /** Silnik zgaszony (obroty 0 albo wyjęty kluczyk): trasa zostaje na ekranie, wyzeruje się przy następnym uruchomieniu. */
     static void engineStopped(Context c) {
+        YanRadio.newTrip(); // następna jazda – Yanosik znów sam wystartuje raz
         if (c == null) return;
         Fotoradary.saveTrip(true);
         c.getSharedPreferences("rc_trip", Context.MODE_PRIVATE).edit().putBoolean("pending", true).apply();
