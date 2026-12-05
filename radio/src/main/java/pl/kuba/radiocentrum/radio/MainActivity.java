@@ -206,6 +206,8 @@ public class MainActivity extends Activity {
         super.onResume();
         RadioService.start(this);
         active = this;
+        last = this;
+        splitFlag = inSplitNow();
         resumed = true;
         if (reopenUninstall) { // po usunięciu aplikacji wróć do listy (odświeżonej)
             reopenUninstall = false;
@@ -1838,7 +1840,7 @@ public class MainActivity extends Activity {
     }
 
     static MainActivity pulpit() {
-        return active;
+        return active != null ? active : last;
     }
 
     static boolean pulpitOnTop() {
@@ -1846,14 +1848,25 @@ public class MainActivity extends Activity {
         return a != null && a.resumed;
     }
 
+    /** Ostatni Pulpit (także wstrzymany – np. gdy po prawej jest lista aplikacji) i jego stan podziału ekranu. */
+    private static volatile MainActivity last;
+    private static volatile boolean splitFlag;
+
     static boolean inSplit() {
-        MainActivity a = active;
-        return a != null && a.inSplitNow();
+        MainActivity a = last;
+        if (a != null && !a.isFinishing()) {
+            try {
+                if (a.inSplitNow()) return true;
+            } catch (Exception ignored) {
+            }
+        }
+        return splitFlag;
     }
 
     @Override
     public void onMultiWindowModeChanged(boolean multi) {
         super.onMultiWindowModeChanged(multi);
+        splitFlag = multi;
         applySplit(multi);
     }
 
