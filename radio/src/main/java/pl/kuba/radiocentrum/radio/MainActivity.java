@@ -1302,7 +1302,13 @@ public class MainActivity extends Activity {
                                 toast("Pomocnik już działa ✅");
                                 return;
                             }
-                            toast("Ułatwienia dostępu → „Radio Centrum – pomocnik” → włącz");
+                            if (YanRadio.canWriteSecure(this) && YanRadio.ensureOn(this)) {
+                                toast("Pomocnik włączony ✅ (od teraz włącza się sam)");
+                                return;
+                            }
+                            toast(YanRadio.canWriteSecure(this) ? "Ułatwienia dostępu → „Radio Centrum – pomocnik” → włącz"
+                                    : "Ułatwienia dostępu → „Radio Centrum – pomocnik” → włącz. Żeby włączał się sam, "
+                                    + "radio potrzebuje jednorazowo uprawnienia (root albo ADB)");
                             try {
                                 startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
                             } catch (Exception e) {

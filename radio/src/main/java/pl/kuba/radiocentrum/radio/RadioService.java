@@ -102,6 +102,7 @@ public class RadioService extends Service implements Link.Handler {
         Fotoradary.load(this);
         Fotoradary.start(this);
         Net.start(this);
+        new Thread(() -> YanRadio.ensureOn(this), "rc-pomocnik").start(); // radio wyłączyło pomocnika → włącz
         // start radia: Android Auto (ZLink), potem Pulpit
         AutoStart.run(this);
         AccWatch.start(this); // zgaszenie / włączenie zapłonu → Yanosik

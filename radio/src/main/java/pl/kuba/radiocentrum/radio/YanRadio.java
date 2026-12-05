@@ -301,11 +301,90 @@ public class YanRadio extends AccessibilityService {
         }
     }
 
+    // ---------------------------------------------------------------- pomocnik sam się włącza
+
+    static String myId(Context c) {
+        return new android.content.ComponentName(c, YanRadio.class).flattenToString();
+    }
+
+    /** Czy pomocnik jest zaznaczony w Ułatwieniach dostępu (nawet jeśli jeszcze nie wystartował). */
+    static boolean enabledInSettings(Context c) {
+        try {
+            String s = android.provider.Settings.Secure.getString(c.getContentResolver(),
+                    android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            return s != null && s.contains(YanRadio.class.getName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static boolean canWriteSecure(Context c) {
+        return c.checkCallingOrSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static boolean suTried;
+
+    /**
+     * Pomocnik wyłączony (radio wyłącza go po uśpieniu / restarcie) → włącz go z powrotem samemu.
+     * Wymaga uprawnienia WRITE_SECURE_SETTINGS: radio z rootem nada je samo (su), inaczej raz przez ADB.
+     * @return true = wpisane do ustawień
+     */
+    static boolean ensureOn(Context c) {
+        final Context app = c.getApplicationContext();
+        if (instance != null) return true;
+        if (!canWriteSecure(app) && !suTried) {
+            suTried = true;
+            try { // radio z rootem: nadaj sobie uprawnienie
+                Process pr = Runtime.getRuntime().exec(new String[]{"su", "-c",
+                        "pm grant " + app.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"});
+                pr.waitFor();
+                AccWatch.log("Pomocnik: root " + (canWriteSecure(app) ? "nadał uprawnienie ✅" : "nie nadał uprawnienia"));
+            } catch (Throwable t) {
+                AccWatch.log("Pomocnik: radio bez roota (" + t.getMessage() + ")");
+            }
+        }
+        if (!canWriteSecure(app)) return false;
+        try {
+            android.content.ContentResolver cr = app.getContentResolver();
+            String key = android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES;
+            String cur = android.provider.Settings.Secure.getString(cr, key);
+            String me = myId(app);
+            if (cur == null || !cur.contains(YanRadio.class.getName())) {
+                cur = (cur == null || cur.isEmpty()) ? me : cur + ":" + me;
+                android.provider.Settings.Secure.putString(cr, key, cur);
+            }
+            android.provider.Settings.Secure.putInt(cr, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+            AccWatch.log("Pomocnik podziału ekranu włączony automatycznie ✅");
+            return true;
+        } catch (Throwable t) {
+            AccWatch.log("Pomocnik: nie udało się włączyć: " + t.getMessage());
+            return false;
+        }
+    }
+
     /** Pulpit po lewej, wybrana aplikacja (np. Waze) po prawej. */
     static void splitWith(Context c, final String p, final String name) {
+        splitWith(c, p, name, 0);
+    }
+
+    private static void splitWith(Context c, final String p, final String name, final int waited) {
         final Context app = c.getApplicationContext();
         if (!installed(app, p)) {
             say(app, "Nie ma " + name + " w radiu");
+            return;
+        }
+        if (instance == null && !MainActivity.inSplit()) {
+            if (waited == 0) {
+                new Thread(() -> ensureOn(app), "rc-pomocnik").start();
+            }
+            if (waited < 25) { // po starcie radio podłącza pomocnika z opóźnieniem – czekamy do 25 s
+                new Handler(Looper.getMainLooper()).postDelayed(() -> splitWith(app, p, name, waited + 1), 1000);
+                return;
+            }
+            say(app, enabledInSettings(app)
+                    ? "Pomocnik jest włączony, ale radio go nie uruchomiło – wyłącz go i włącz ponownie w ☰ Więcej"
+                    : "Radio wyłączyło „Pomocnika podziału ekranu” – włącz w ☰ Więcej (instrukcja, jak włączać się sam, jest w menu)");
             return;
         }
         final Handler hh = new Handler(Looper.getMainLooper());
