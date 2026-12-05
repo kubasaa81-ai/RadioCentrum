@@ -51,6 +51,14 @@ public class YanRadio extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (LOG_WAZE) {
+            long t = System.currentTimeMillis();
+            if (t - lastWaze >= 1000) wazeScan();
+            else {
+                h.removeCallbacks(wazeLater);
+                h.postDelayed(wazeLater, 1000);
+            }
+        }
         if (!READ_YAN) return; // odczyt Yanosika na razie wyłączony
         long now = System.currentTimeMillis();
         if (now - lastScan < 500) {
@@ -62,6 +70,35 @@ public class YanRadio extends AccessibilityService {
     }
 
     private final Runnable scanLater = this::scan;
+
+    /** Test: zapisuj do dziennika, co Waze pokazuje tekstem (policja, fotoradar, zagrożenie…). */
+    static final boolean LOG_WAZE = true;
+    private long lastWaze;
+    private String lastWazeSig = "";
+    private final Runnable wazeLater = this::wazeScan;
+
+    private void wazeScan() {
+        lastWaze = System.currentTimeMillis();
+        List<String> texts = new ArrayList<>();
+        StringBuilder hay = new StringBuilder();
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null) continue;
+                CharSequence pk = r.getPackageName();
+                if (pk != null && WAZE.contentEquals(pk)) walk(r, texts, hay, 0, new int[]{0});
+                r.recycle();
+            }
+        } catch (Exception ignored) {
+        }
+        if (texts.isEmpty() && hay.length() == 0) return;
+        String dump = android.text.TextUtils.join(" | ", texts).replace('\u00A0', ' ').replace('\u202F', ' ');
+        // tylko gdy zmienią się słowa (same liczby – prędkość, metry, czas – nie zapychają dziennika)
+        String sig = dump.replaceAll("\\d+", "#");
+        if (sig.equals(lastWazeSig)) return;
+        lastWazeSig = sig;
+        AccWatch.log("[Waze] " + cut(dump, 500) + "  ·  " + cut(hay.toString().trim(), 250));
+    }
 
     // ---------------------------------------------------------------- odczyt
 
