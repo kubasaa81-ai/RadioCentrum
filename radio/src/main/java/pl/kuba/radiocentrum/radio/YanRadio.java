@@ -389,7 +389,7 @@ public class YanRadio extends AccessibilityService {
         }
         final Handler hh = new Handler(Looper.getMainLooper());
         if (MainActivity.inSplit()) { // już podzielony – tylko aplikacja obok
-            launchRight(app, p);
+            openRight(app, p, name, 0);
             return;
         }
         if (android.os.Build.VERSION.SDK_INT < 24) {
@@ -405,7 +405,7 @@ public class YanRadio extends AccessibilityService {
         hh.postDelayed(() -> {
             if (MainActivity.inSplit()) {
                 say(app, "Ekran podzielony – otwieram " + name + " obok");
-                launchRight(app, p);
+                openRight(app, p, name, 0);
                 return;
             }
             YanRadio y = instance;
@@ -444,7 +444,7 @@ public class YanRadio extends AccessibilityService {
                     }
                     // Pulpit jest w lewej połowie, prawa czeka na aplikację – zwykłe otwarcie trafia na prawo
                     say(app, "Pulpit po lewej – otwieram " + name + " po prawej");
-                    launchRight(app, p);
+                    openRight(app, p, name, 0);
                 }, 1500);
             }, 1500);
         }, 1500);
@@ -469,6 +469,37 @@ public class YanRadio extends AccessibilityService {
             }
             return false;
         }
+    }
+
+    /** Czy okno danej aplikacji jest teraz na ekranie (odczyt przez pomocnika). */
+    static boolean visible(String p) {
+        YanRadio y = instance;
+        if (y == null) return false;
+        try {
+            for (AccessibilityWindowInfo w : y.getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null) continue;
+                CharSequence pk = r.getPackageName();
+                r.recycle();
+                if (pk != null && pk.toString().equals(p)) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    /** Otwórz aplikację w prawej połowie; sprawdź po 2,5 s, a jak jej nie ma – spróbuj innym sposobem (do 4 razy). */
+    private static void openRight(final Context app, final String p, final String name, final int attempt) {
+        if (attempt % 2 == 0) launchRight(app, p);
+        else launchAdjacent(app, p);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (visible(p)) {
+                AccWatch.log(name + " po prawej ✅ (próba " + (attempt + 1) + ")");
+                return;
+            }
+            if (attempt < 3) openRight(app, p, name, attempt + 1);
+            else say(app, name + " nie chce się otworzyć po prawej – wybierz je z listy po prawej stronie");
+        }, 2500);
     }
 
     /** Pulpit już w lewej połowie: otwórz aplikację zwyczajnie (nie z Pulpitu) – Android kładzie ją w prawej połowie. */
