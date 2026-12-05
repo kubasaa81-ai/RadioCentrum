@@ -607,8 +607,8 @@ final class Popup {
             android.media.AudioManager.OnAudioFocusChangeListener fl = f -> {
             };
             try {
-                if (am != null && !"shift".equals(kind)) am.requestAudioFocus(fl, android.media.AudioManager.STREAM_MUSIC,
-                        android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK); // bieg: radia nie ruszamy
+                // NIE zabieramy dźwięku radiu FM – fabryczne radio po takim sygnale przestaje grać i samo nie wraca.
+                // Sygnał jest dokładany do muzyki (dotyczy wszystkich pików: ślisko, fotoradar, bieg…).
                 int rate = 44100;
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
                 if ("shift".equals(kind)) {
