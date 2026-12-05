@@ -167,6 +167,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
         if (mapView != null) startLocation();
+        if (homeWazeBtn != null) homeWazeBtn.setText(wazeLabel());
         if (splitAfterHelper) { // wrócił z ustawień pomocnika
             splitAfterHelper = false;
             tickH.postDelayed(() -> YanRadio.splitWith(this, YanRadio.WAZE, "Waze"), 800);
@@ -388,6 +389,7 @@ public class MainActivity extends Activity {
         homeMapBox = null;
         homeRowWrap = null;
         homeAppsCol = null;
+        homeWazeBtn = null;
         tickH.removeCallbacks(homeAlertHide);
         String[] titles = {"", "🔔 Powiadomienia", "📞 Połączenia", "📒 Kontakty", "⌨ Klawiatura", "⚙ Ustawienia", "📱 Aplikacje"};
         if (idx >= 0 && idx < titles.length) screenTitle.setText(titles[idx]);
@@ -2062,8 +2064,8 @@ public class MainActivity extends Activity {
         bottom.addView(Ui.buttonFit(this, "➕ Dodaj / usuń", Ui.TEAL, 18, v -> chooseHomeApps()),
                 Ui.lp(0, Ui.dp(this, 56), 1, this, 4));
         if (YanRadio.installed(this, YanRadio.WAZE)) {
-            bottom.addView(Ui.buttonFit(this, "🗺 Waze obok", 0xFF0277BD, 18, v -> wazeObok()),
-                    Ui.lp(0, Ui.dp(this, 56), 1, this, 4));
+            homeWazeBtn = Ui.buttonFit(this, wazeLabel(), 0xFF0277BD, 18, v -> wazeObok());
+            bottom.addView(homeWazeBtn, Ui.lp(0, Ui.dp(this, 56), 1, this, 4));
         }
         bottom.addView(Ui.buttonFit(this, "☰ Więcej", Ui.SLATE, 18, v -> moreMenu()),
                 Ui.lp(Ui.dp(this, 150), Ui.dp(this, 56), 0, this, 4));
@@ -2072,6 +2074,11 @@ public class MainActivity extends Activity {
     }
 
     private boolean splitAfterHelper;
+    private Button homeWazeBtn;
+
+    private String wazeLabel() {
+        return YanRadio.instance != null || inSplitNow() ? "🗺 Waze obok" : "🔧 Włącz pomocnika";
+    }
 
     /** Przycisk „Waze obok”: pomocnik działa → dziel ekran; wyłączony → ustawienia, a po powrocie dzielimy sami. */
     private void wazeObok() {
