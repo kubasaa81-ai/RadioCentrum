@@ -218,11 +218,41 @@ public class MainActivity extends Activity {
             tickH.postDelayed(this::uninstallMenu, 400);
         }
         updateSink();
-        Store.addListener(onChange);
+        startLive();
         refresh();
+    }
+
+    /** Odświeżanie Pulpitu (dane auta, zegar…). Działa też przy podzielonym ekranie, gdy dotykasz Waze. */
+    private boolean live;
+
+    private void startLive() {
+        if (live) return;
+        live = true;
+        Store.addListener(onChange);
         tickH.post(tick);
         tickH.post(lightPoll);
         if (mapView != null) startLocation();
+    }
+
+    private void stopLive() {
+        if (!live) return;
+        live = false;
+        Store.removeListener(onChange);
+        tickH.removeCallbacks(tick);
+        tickH.removeCallbacks(lightPoll);
+        stopLocation();
+    }
+
+    /** Pulpit widać: na wierzchu albo w podzielonym ekranie (nawet gdy aktywne jest Waze obok). */
+    private boolean shown() {
+        return resumed || (live && inSplitNow());
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        stopLive();
+        updateSink();
     }
 
     @Override
@@ -236,11 +266,8 @@ public class MainActivity extends Activity {
         super.onPause();
         if (active == this) active = null;
         resumed = false;
+        if (!inSplitNow()) stopLive(); // podzielony ekran: Pulpit dalej widoczny – odświeżamy dalej
         updateSink();
-        Store.removeListener(onChange);
-        tickH.removeCallbacks(tick);
-        tickH.removeCallbacks(lightPoll);
-        stopLocation();
     }
 
     /** Przechodzi po kolei przez ekrany aplikacji i zapisuje każdy jako PNG w Pobranych. */
@@ -352,7 +379,7 @@ public class MainActivity extends Activity {
 
     /** Ostrzeżenia Yanosika i podpowiedzi biegu – na Pulpicie w polu pod kafelkami (gdy Pulpit jest na ekranie). */
     private final Popup.Sink homeSink = (kind, icon, label, sub, accent, ms) -> {
-        if (homeAlert == null || !resumed || tab != T_HOME) return false;
+        if (homeAlert == null || !shown() || tab != T_HOME) return false;
         // podpowiedź biegu nie zasłania ważniejszego komunikatu, który jeszcze wisi w polu
         if ("shift".equals(kind) && homeAlert.getVisibility() == View.VISIBLE && !"shift".equals(homeKind)) return true;
         homeKind = kind;
@@ -387,15 +414,15 @@ public class MainActivity extends Activity {
     };
 
     private void updateSink() {
-        Popup.sink = resumed && tab == T_HOME ? homeSink : null;
-        if (resumed && tab == T_HOME) {
+        Popup.sink = shown() && tab == T_HOME ? homeSink : null;
+        if (shown() && tab == T_HOME) {
             Popup.flushPending(); // np. „możliwa śliskość”, która przyszła, gdy Pulpitu nie było widać
             AutoStart.ensureRadio(this);
         }
     }
 
     boolean homeVisible() {
-        return resumed && tab == T_HOME;
+        return shown() && tab == T_HOME;
     }
 
     private void show(int idx) {
