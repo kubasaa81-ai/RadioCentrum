@@ -226,40 +226,36 @@ public class YanRadio extends AccessibilityService {
     }
 
     /**
-     * Silnik odpalony: RAZ na jazdę włącz Yanosika w radiu, a po chwili wróć na Pulpit (Yanosik działa w tle).
-     * Potem już nic nie przełączamy – można spokojnie otwierać Yanosika, radio i inne aplikacje.
+     * RAZ na jazdę włącz Yanosika w radiu i zostaw go na wierzchu (Pulpit tylko gdy sam go wybierzesz).
+     * Zwykle robi to już start radia (AutoStart: radio FM → Yanosik); tu tylko na wypadek, gdyby się nie udało.
      */
     static void start(Context c) {
         if (c == null || startedThisTrip) return;
-        String p = pkg(c);
+        final Context app = c.getApplicationContext();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> launchNow(app), 4000);
+    }
+
+    /** Otwórz Yanosika teraz (na wierzch) i zapamiętaj, że w tej jeździe już był. */
+    static boolean launchNow(Context c) {
+        if (c == null) return false;
+        Context app = c.getApplicationContext();
+        String p = pkg(app);
         if (p == null) {
             AccWatch.log("Nie ma Yanosika w radiu");
-            return;
+            return false;
         }
         startedThisTrip = true;
-        final Context app = c.getApplicationContext();
-        Handler hh = new Handler(Looper.getMainLooper());
-        hh.postDelayed(() -> {
-            try {
-                Intent i = app.getPackageManager().getLaunchIntentForPackage(p);
-                if (i != null) {
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    app.startActivity(i);
-                    AccWatch.log("Włączam Yanosika w radiu (raz na jazdę)");
-                }
-            } catch (Exception e) {
-                AccWatch.log("Nie udało się włączyć Yanosika w radiu: " + e.getMessage());
-            }
-        }, 4000);
-        hh.postDelayed(() -> { // Yanosik wystartował – Pulpit z powrotem, ale tylko jeśli Yanosik dalej jest na wierzchu
-            if (Boolean.FALSE.equals(yanOnTop())) return; // kierowca już przełączył na coś innego – nie ruszamy
-            try {
-                app.startActivity(new Intent(app, MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                        .putExtra(MainActivity.EXTRA_HOME, true));
-            } catch (Exception ignored) {
-            }
-        }, 16000);
+        try {
+            Intent i = app.getPackageManager().getLaunchIntentForPackage(p);
+            if (i == null) return false;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            app.startActivity(i);
+            AccWatch.log("Włączam Yanosika w radiu (zostaje na ekranie)");
+            return true;
+        } catch (Exception e) {
+            AccWatch.log("Nie udało się włączyć Yanosika w radiu: " + e.getMessage());
+            return false;
+        }
     }
 
     private static void say(Context app, String t) {
