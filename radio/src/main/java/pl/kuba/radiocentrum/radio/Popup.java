@@ -254,15 +254,16 @@ final class Popup {
             return;
         }
         h.post(() -> {
-            if ("shift".equals(kind) && alertView != null && !"shift".equals(alertKind)) return; // nie zasłaniaj ważniejszego
             boolean said = false;
-            if ("shift".equals(kind)) { // bieg głosem: „dwa”, „cztery” – od razu, bez czekania
+            if ("shift".equals(kind)) { // bieg głosem: „dwa”, „cztery” – od razu, bez czekania (zawsze, nawet gdy okienko zajęte)
                 try {
                     said = BiegGlos.say(Integer.parseInt((text + "|||").split("\\|")[1].trim()));
                 } catch (Exception ignored) {
                 }
+                AccWatch.log("Bieg: " + text.replace('|', ' ') + (said ? " – powiedziane" : " – brak nagrania, pik"));
             }
             if (!said) beep(kind);
+            if ("shift".equals(kind) && alertView != null && !"shift".equals(alertKind)) return; // okienka nie zasłaniaj
             if (!canDraw(app)) return;
             hideAlert();
             String low = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT);
