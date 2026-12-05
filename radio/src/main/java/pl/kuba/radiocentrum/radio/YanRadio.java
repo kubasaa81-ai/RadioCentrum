@@ -253,10 +253,6 @@ public class YanRadio extends AccessibilityService {
         }, 4000);
         hh.postDelayed(() -> { // Yanosik wystartował – Pulpit z powrotem, ale tylko jeśli Yanosik dalej jest na wierzchu
             if (Boolean.FALSE.equals(yanOnTop())) return; // kierowca już przełączył na coś innego – nie ruszamy
-            if (Prefs.yanSplit(app) && instance != null) { // Pulpit po lewej, Yanosik obok
-                splitWithYan(app);
-                return;
-            }
             try {
                 app.startActivity(new Intent(app, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

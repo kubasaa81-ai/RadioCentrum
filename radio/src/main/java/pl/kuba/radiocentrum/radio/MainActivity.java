@@ -1154,28 +1154,23 @@ public class MainActivity extends Activity {
         TextView hintTrip = Ui.text(this, "Przytrzymaj „Dystans trasy”, aby wyzerować", 12, 0xFF78909C, false);
         hintTrip.setGravity(Gravity.CENTER);
         left.addView(hintTrip);
+        homeStatus = Ui.text(this, "", 17, Ui.WHITE, true);
+        homeStatus.setPadding(0, Ui.dp(this, 6), 0, 0);
+        left.addView(homeStatus);
+        homeNet = Ui.text(this, "", 16, Ui.WHITE, true);
+        homeNet.setMaxLines(1);
+        homeNet.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        left.addView(homeNet);
         homeLast = Ui.text(this, "", 16, 0xFFE0E0E0, false);
-        homeLast.setMaxLines(2);
+        homeLast.setMaxLines(3);
         homeLast.setEllipsize(android.text.TextUtils.TruncateAt.END);
         homeLast.setOnClickListener(v -> show(T_NOTIF));
         left.addView(homeLast);
-        row.addView(left, Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f, this, 4));
+        row.addView(left, Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f, this, 4));
 
-        // po prawej: żywa mapa z pozycją auta; ostrzeżenia (Yanosik, biegi) w czarnym polu na dole mapy
-        row.addView(buildHomeMap(), Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1, this, 4));
-        homeRowWrap = new FrameLayout(this);
-        homeRowWrap.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // na dole: stan połączenia + aplikacje do uruchomienia w jednym pasku
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(homeRowWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        page.addView(buildHomeBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                Ui.dp(this, 84)));
-        applySplit(inSplitNow());
+        row.addView(buildHomeApps(), Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1, this, 4));
         refreshHomeData();
-        return page;
+        return row;
     }
 
     /** Wszystkie aplikacje (☰ Więcej → 📱 Aplikacje). */
@@ -1303,12 +1298,6 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         toast("Nie mogę otworzyć ustawień: " + e.getMessage());
                     }
-                }));
-        o.row(o.btn("🗺 Yanosik obok – teraz", 0xFF2E7D32, true, () -> YanRadio.splitWithYan(this)),
-                o.btn(Prefs.yanSplit(this) ? "Przy starcie obok: TAK ✔" : "Przy starcie obok: NIE", Ui.SLATE, true, () -> {
-                    Prefs.setYanSplit(this, !Prefs.yanSplit(this));
-                    toast(Prefs.yanSplit(this) ? "Przy starcie Yanosik otworzy się obok Pulpitu"
-                            : "Przy starcie Yanosik tylko w tle, Pulpit na cały ekran");
                 }));
         o.cancel("✖ Zamknij");
         o.show();
