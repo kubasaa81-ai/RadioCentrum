@@ -388,19 +388,24 @@ public class YanRadio extends AccessibilityService {
             return;
         }
         final Handler hh = new Handler(Looper.getMainLooper());
-        if (MainActivity.inSplit()) { // już podzielony – tylko Yanosik obok
-            launchAdjacent(app, p);
+        if (MainActivity.inSplit()) { // już podzielony – tylko aplikacja obok
+            launchRight(app, p);
             return;
         }
         if (android.os.Build.VERSION.SDK_INT < 24) {
             say(app, "Ten Android nie umie dzielić ekranu");
             return;
         }
-        boolean way1 = dockPulpit(app);
+        boolean way1 = false; // sposób 1 na tym radiu nie działa (przypinał złą aplikację)
+        try {
+            app.startActivity(new Intent(app, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        } catch (Exception ignored) {
+        }
         hh.postDelayed(() -> {
             if (MainActivity.inSplit()) {
                 say(app, "Ekran podzielony – otwieram " + name + " obok");
-                launchAdjacent(app, p);
+                launchRight(app, p);
                 return;
             }
             YanRadio y = instance;
@@ -429,8 +434,17 @@ public class YanRadio extends AccessibilityService {
                     return;
                 }
                 hh.postDelayed(() -> {
-                    say(app, "Otwieram " + name + " obok");
-                    launchAdjacent(app, p);
+                    if (!MainActivity.inSplit()) { // przypiął coś innego niż Pulpit – cofnij
+                        try {
+                            y.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+                        } catch (Exception ignored) {
+                        }
+                        say(app, "Radio przypięło inną aplikację – cofam. Stuknij jeszcze raz „Waze obok” na Pulpicie");
+                        return;
+                    }
+                    // Pulpit jest w lewej połowie, prawa czeka na aplikację – zwykłe otwarcie trafia na prawo
+                    say(app, "Pulpit po lewej – otwieram " + name + " po prawej");
+                    launchRight(app, p);
                 }, 1500);
             }, 1500);
         }, 1500);
@@ -454,6 +468,18 @@ public class YanRadio extends AccessibilityService {
             } catch (Exception ignored) {
             }
             return false;
+        }
+    }
+
+    /** Pulpit już w lewej połowie: otwórz aplikację zwyczajnie (nie z Pulpitu) – Android kładzie ją w prawej połowie. */
+    private static void launchRight(Context app, String p) {
+        try {
+            Intent i = app.getPackageManager().getLaunchIntentForPackage(p);
+            if (i == null) return;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            app.startActivity(i);
+        } catch (Exception e) {
+            AccWatch.log("Nie udało się otworzyć aplikacji po prawej: " + e.getMessage());
         }
     }
 
