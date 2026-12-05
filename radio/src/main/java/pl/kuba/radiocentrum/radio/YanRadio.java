@@ -336,6 +336,10 @@ public class YanRadio extends AccessibilityService {
             } catch (Exception ignored) {
             }
             hh.postDelayed(() -> {
+                if (!MainActivity.pulpitOnTop()) { // na wierzchu nie Pulpit – nie dziel, bo przypiąłby inną aplikację
+                    say(app, "Pulpit nie jest na wierzchu – stuknij jeszcze raz „Waze obok”");
+                    return;
+                }
                 boolean ok = false;
                 try {
                     ok = y.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
@@ -349,7 +353,7 @@ public class YanRadio extends AccessibilityService {
                     say(app, "Otwieram " + name + " obok");
                     launchAdjacent(app, p);
                 }, 1500);
-            }, 900);
+            }, 1500);
         }, 1500);
     }
 
@@ -379,7 +383,9 @@ public class YanRadio extends AccessibilityService {
             Intent i = app.getPackageManager().getLaunchIntentForPackage(p);
             if (i == null) return;
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
-            app.startActivity(i);
+            // otwieramy Z Pulpitu (lewa połowa) – wtedy Android kładzie aplikację w DRUGIEJ, prawej połowie
+            Context from = MainActivity.pulpit();
+            (from != null ? from : app).startActivity(i);
         } catch (Exception e) {
             AccWatch.log("Nie udało się otworzyć aplikacji obok: " + e.getMessage());
         }

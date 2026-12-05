@@ -1820,6 +1820,15 @@ public class MainActivity extends Activity {
         return android.os.Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode();
     }
 
+    static MainActivity pulpit() {
+        return active;
+    }
+
+    static boolean pulpitOnTop() {
+        MainActivity a = active;
+        return a != null && a.resumed;
+    }
+
     static boolean inSplit() {
         MainActivity a = active;
         return a != null && a.inSplitNow();
