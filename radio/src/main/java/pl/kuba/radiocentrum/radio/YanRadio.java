@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 public class YanRadio extends AccessibilityService {
 
     static volatile YanRadio instance;
+    /** Odczyt ostrzeżeń Yanosika do Pulpitu – na razie wyłączony (usługa służy tylko do dzielenia ekranu). */
+    static final boolean READ_YAN = false;
     private final Handler h = new Handler(Looper.getMainLooper());
     private long lastScan;
     private String lastDump = "";
@@ -34,7 +36,7 @@ public class YanRadio extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         instance = this;
-        AccWatch.log("Odczyt Yanosika na radiu: WŁĄCZONY");
+        AccWatch.log("Pomocnik radia (podział ekranu): WŁĄCZONY");
     }
 
     @Override
@@ -49,6 +51,7 @@ public class YanRadio extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (!READ_YAN) return; // odczyt Yanosika na razie wyłączony
         long now = System.currentTimeMillis();
         if (now - lastScan < 500) {
             h.removeCallbacks(scanLater);
@@ -288,11 +291,21 @@ public class YanRadio extends AccessibilityService {
      * Sposób 2 (gdy 1 nie zadziała): usługa ułatwień dostępu robi to samo co przytrzymanie „ostatnich aplikacji”.
      * Na koniec Yanosik otwierany „obok” (FLAG_ACTIVITY_LAUNCH_ADJACENT) w prawej połowie.
      */
-    static void splitWithYan(Context c) {
+    static final String WAZE = "com.waze";
+
+    static boolean installed(Context c, String p) {
+        try {
+            return c.getPackageManager().getLaunchIntentForPackage(p) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Pulpit po lewej, wybrana aplikacja (np. Waze) po prawej. */
+    static void splitWith(Context c, final String p, final String name) {
         final Context app = c.getApplicationContext();
-        final String p = pkg(app);
-        if (p == null) {
-            say(app, "Nie ma Yanosika w radiu");
+        if (!installed(app, p)) {
+            say(app, "Nie ma " + name + " w radiu");
             return;
         }
         final Handler hh = new Handler(Looper.getMainLooper());
@@ -307,14 +320,14 @@ public class YanRadio extends AccessibilityService {
         boolean way1 = dockPulpit(app);
         hh.postDelayed(() -> {
             if (MainActivity.inSplit()) {
-                say(app, "Ekran podzielony – otwieram Yanosika obok");
+                say(app, "Ekran podzielony – otwieram " + name + " obok");
                 launchAdjacent(app, p);
                 return;
             }
             YanRadio y = instance;
             if (y == null) {
                 say(app, (way1 ? "Sposób 1 nie zadziałał. " : "")
-                        + "Włącz w ☰ Więcej „Yanosik → Pulpit: włącz odczyt” – wtedy radio podzieli ekran samo");
+                        + "Włącz w ☰ Więcej „Pomocnik podziału ekranu” – wtedy radio podzieli ekran samo");
                 return;
             }
             try {
@@ -333,8 +346,7 @@ public class YanRadio extends AccessibilityService {
                     return;
                 }
                 hh.postDelayed(() -> {
-                    say(app, MainActivity.inSplit() ? "Ekran podzielony – otwieram Yanosika obok"
-                            : "Podział ekranu włączony – otwieram Yanosika obok");
+                    say(app, "Otwieram " + name + " obok");
                     launchAdjacent(app, p);
                 }, 1500);
             }, 900);
@@ -369,7 +381,7 @@ public class YanRadio extends AccessibilityService {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
             app.startActivity(i);
         } catch (Exception e) {
-            AccWatch.log("Nie udało się otworzyć Yanosika obok: " + e.getMessage());
+            AccWatch.log("Nie udało się otworzyć aplikacji obok: " + e.getMessage());
         }
     }
 }

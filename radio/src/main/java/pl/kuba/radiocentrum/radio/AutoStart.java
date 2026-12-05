@@ -125,10 +125,6 @@ final class AutoStart {
             t += 2500;
         }
         long pulpitAt;
-        if (YanRadio.pkg(app) != null) { // radio FM w tle, potem Yanosik na ekranie – i tak zostaje
-            h.postDelayed(() -> YanRadio.launchNow(app), t);
-            return;
-        }
         if (Prefs.aaAuto(app) && aaApp(app) != null) {
             h.postDelayed(() -> launchAA(app), t);
             int d = Prefs.aaDelay(app);

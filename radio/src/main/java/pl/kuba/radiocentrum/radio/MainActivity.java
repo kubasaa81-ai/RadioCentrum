@@ -316,6 +316,7 @@ public class MainActivity extends Activity {
     private boolean resumed;
     private LinearLayout homeAlert;
     private FrameLayout homeMapBox, homeRowWrap;
+    private View homeAppsCol;
     private String homeKind = "";
     private final Runnable homeAlertHide = () -> {
         if (homeAlert != null) homeAlert.setVisibility(View.GONE);
@@ -382,6 +383,7 @@ public class MainActivity extends Activity {
         homeAlert = null;
         homeMapBox = null;
         homeRowWrap = null;
+        homeAppsCol = null;
         tickH.removeCallbacks(homeAlertHide);
         String[] titles = {"", "🔔 Powiadomienia", "📞 Połączenia", "📒 Kontakty", "⌨ Klawiatura", "⚙ Ustawienia", "📱 Aplikacje"};
         if (idx >= 0 && idx < titles.length) screenTitle.setText(titles[idx]);
@@ -1168,7 +1170,9 @@ public class MainActivity extends Activity {
         left.addView(homeLast);
         row.addView(left, Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f, this, 4));
 
-        row.addView(buildHomeApps(), Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1, this, 4));
+        homeAppsCol = buildHomeApps();
+        row.addView(homeAppsCol, Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1, this, 4));
+        applySplit(inSplitNow());
         refreshHomeData();
         return row;
     }
@@ -1286,19 +1290,20 @@ public class MainActivity extends Activity {
                 o.btn("⚙ Ustawienia", Ui.SLATE, true, () -> show(T_SETTINGS)));
         o.row(o.btn("🛠 Narzędzia radia", 0xFF00695C, true, this::tools),
                 o.btn("🗑 Usuń aplikacje", Ui.RED, true, this::uninstallMenu));
-        o.row(o.btn(YanRadio.instance != null ? "🚓 Yanosik → Pulpit: WŁĄCZONE ✔" : "🚓 Yanosik → Pulpit: włącz odczyt",
-                0xFF1565C0, true, () -> {
-                    if (YanRadio.instance != null) {
-                        toast("Odczyt Yanosika już działa ✅");
-                        return;
-                    }
-                    toast("Ułatwienia dostępu → „Radio Centrum – ostrzeżenia Yanosika” → włącz");
-                    try {
-                        startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    } catch (Exception e) {
-                        toast("Nie mogę otworzyć ustawień: " + e.getMessage());
-                    }
-                }));
+        o.row(o.btn("🗺 Waze obok (po prawej)", 0xFF0277BD, true, () -> YanRadio.splitWith(this, YanRadio.WAZE, "Waze")),
+                o.btn(YanRadio.instance != null ? "Pomocnik podziału ekranu: WŁ ✔" : "Pomocnik podziału ekranu: włącz",
+                        Ui.SLATE, true, () -> {
+                            if (YanRadio.instance != null) {
+                                toast("Pomocnik już działa ✅");
+                                return;
+                            }
+                            toast("Ułatwienia dostępu → „Radio Centrum – pomocnik” → włącz");
+                            try {
+                                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                            } catch (Exception e) {
+                                toast("Nie mogę otworzyć ustawień: " + e.getMessage());
+                            }
+                        }));
         o.cancel("✖ Zamknij");
         o.show();
     }
@@ -1831,27 +1836,8 @@ public class MainActivity extends Activity {
      * a czarne pole ostrzeżeń przechodzi na dół karty z danymi. Pełny ekran: mapa wraca na prawo.
      */
     private void applySplit(boolean multi) {
-        if (homeMapBox == null || homeRowWrap == null || homeAlert == null) return;
-        ViewGroup par = (ViewGroup) homeAlert.getParent();
-        if (multi) {
-            homeMapBox.setVisibility(View.GONE);
-            if (par != homeRowWrap) {
-                if (par != null) par.removeView(homeAlert);
-                FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        Ui.dp(this, 130), Gravity.BOTTOM);
-                ap.setMargins(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 10));
-                homeRowWrap.addView(homeAlert, ap);
-            }
-        } else {
-            homeMapBox.setVisibility(View.VISIBLE);
-            if (par != homeMapBox) {
-                if (par != null) par.removeView(homeAlert);
-                FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        Ui.dp(this, 140), Gravity.BOTTOM);
-                ap.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 6));
-                homeMapBox.addView(homeAlert, ap);
-            }
-        }
+        // podzielony ekran (Waze obok): przyciski aplikacji chowamy, dane auta na całą lewą połowę
+        if (homeAppsCol != null) homeAppsCol.setVisibility(multi ? View.GONE : View.VISIBLE);
     }
 
     private View buildHomeMap() {
