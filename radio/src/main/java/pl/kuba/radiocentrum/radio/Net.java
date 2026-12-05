@@ -107,13 +107,8 @@ final class Net {
 
     private static void changed(Boolean before, boolean ok) {
         String where = wifi ? "Wi-Fi" + (ssid.isEmpty() ? "" : " „" + ssid + "”") : "sieć";
-        if (ok) {
-            if (!Boolean.TRUE.equals(before)) Pogoda.refresh(); // pobierz od razu to, co czekało
-            Popup.status("🌐", "INTERNET JEST", where + " – internet działa", 0xFF43A047, 6000);
-        } else if (wifi) {
-            Popup.status("📶", "BRAK INTERNETU", where + " połączone, ale bez internetu – nic nie pobieram",
-                    Ui.RED, 10000);
-        }
+        // stan internetu widać na Pulpicie po lewej na dole – bez okienka w czarnym polu
+        if (ok && !Boolean.TRUE.equals(before)) Pogoda.refresh(); // pobierz od razu to, co czekało
         Store.changed();
     }
 

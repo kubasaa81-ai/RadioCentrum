@@ -1290,7 +1290,12 @@ public class MainActivity extends Activity {
                 o.btn("⚙ Ustawienia", Ui.SLATE, true, () -> show(T_SETTINGS)));
         o.row(o.btn("🛠 Narzędzia radia", 0xFF00695C, true, this::tools),
                 o.btn("🗑 Usuń aplikacje", Ui.RED, true, this::uninstallMenu));
-        o.row(o.btn("🗺 Waze obok (po prawej)", 0xFF0277BD, true, () -> YanRadio.splitWith(this, YanRadio.WAZE, "Waze")),
+        o.row(o.btn("🗺 Waze obok – teraz", 0xFF0277BD, true, () -> YanRadio.splitWith(this, YanRadio.WAZE, "Waze")),
+                o.btn(Prefs.yanSplit(this) ? "Waze obok przy starcie: TAK ✔" : "Waze obok przy starcie: NIE", Ui.SLATE, true, () -> {
+                    Prefs.setYanSplit(this, !Prefs.yanSplit(this));
+                    toast(Prefs.yanSplit(this) ? "Przy starcie: Pulpit po lewej, Waze po prawej" : "Przy starcie sam Pulpit");
+                }));
+        o.row(
                 o.btn(YanRadio.instance != null ? "Pomocnik podziału ekranu: WŁ ✔" : "Pomocnik podziału ekranu: włącz",
                         Ui.SLATE, true, () -> {
                             if (YanRadio.instance != null) {

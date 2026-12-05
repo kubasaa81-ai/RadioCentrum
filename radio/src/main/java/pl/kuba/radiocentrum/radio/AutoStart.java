@@ -136,6 +136,9 @@ final class AutoStart {
         h.postDelayed(() -> backToPulpit(app), pulpitAt);
         h.postDelayed(() -> backToPulpit(app), pulpitAt + 6000);
         h.postDelayed(() -> backToPulpit(app), pulpitAt + 15000);
+        if (Prefs.yanSplit(app) && YanRadio.installed(app, YanRadio.WAZE)) { // na koniec: Pulpit po lewej, Waze po prawej
+            h.postDelayed(() -> YanRadio.splitWith(app, YanRadio.WAZE, "Waze"), pulpitAt + 17000);
+        }
     }
 
     private static long lastEnsure;
@@ -157,6 +160,7 @@ final class AutoStart {
             int mode = am.getMode();
             if (mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
                     || mode == android.media.AudioManager.MODE_RINGTONE) return;
+            if (MainActivity.inSplit()) return; // radio FM nie umie dzielić ekranu – zepsułoby Waze obok
             if (am.isMusicActive()) return; // coś gra (radio, muzyka z telefonu, YouTube…)
             ComponentName cn = radioApp(app);
             if (cn == null) return;
