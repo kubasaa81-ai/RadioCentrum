@@ -26,6 +26,9 @@ final class Biegi {
     private static long lowSince, saidAt;
     static volatile int upCount, downCount;
     static volatile String last = "jeszcze nie było";
+    /** Ostatni stosunek km/h na 1000 obr/min (do podglądu na Pulpicie, gdy bieg nierozpoznany). */
+    static volatile double lastR;
+    private static long logAt;
 
     private static void init(Context c) {
         if (ratio != null) return;
@@ -66,6 +69,13 @@ final class Biegi {
                 best = d;
                 g = i + 1;
             }
+        }
+        lastR = r;
+        long tl = android.os.SystemClock.elapsedRealtime();
+        if (tl - logAt >= 5000) { // test: dane do ustawienia przełożeń
+            logAt = tl;
+            AccWatch.log(String.format(Locale.US, "Bieg? %d km/h, %d obr → %.1f km/h na 1000 obr → %s",
+                    spd, rpm, r, g == 0 ? "nie rozpoznany" : "bieg " + g));
         }
         if (g == candGear) candCnt++;
         else {

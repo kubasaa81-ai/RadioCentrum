@@ -1878,7 +1878,9 @@ public class MainActivity extends Activity {
         if (Prefs.canOn(this)) { // test: obroty z CAN i rozpoznany bieg (zamiast średniej prędkości)
             int rp = CanBus.rpm;
             int g = Biegi.gear;
-            dataVals[5].setText((rp < 0 ? "–" : String.valueOf(rp)) + " / " + (g == 0 ? "–" : String.valueOf(g)));
+            String gs = g != 0 ? String.valueOf(g)
+                    : Auto.speed() >= 5 && rp >= 700 ? String.format(java.util.Locale.US, "?%.0f", Biegi.lastR) : "–";
+            dataVals[5].setText((rp < 0 ? "–" : String.valueOf(rp)) + " / " + gs);
         } else {
             dataVals[5].setText(hrs > 0.01 ? Math.round(km / hrs) + " km/h" : "–");
         }
