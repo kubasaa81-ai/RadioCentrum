@@ -14,8 +14,9 @@ final class Biegi {
     private Biegi() {
     }
 
-    /** km/h przy 1000 obr/min dla biegów 1–6 (startowo typowe dla Tourana z 6-biegową skrzynią). */
-    private static final double[] DEF = {7.9, 14.8, 23.6, 33.5, 43.6, 52.0};
+    /** km/h przy 1000 obr/min dla biegów 1–6 – zmierzone w Touranie Kuby (6. bieg szacowany). */
+    private static final double[] DEF = {8.5, 15.4, 21.9, 28.8, 36.3, 44.0};
+    private static final int VER = 2; // zmiana wersji = wyrzuć stare, źle dopasowane przełożenia
     private static double[] ratio;
     private static Context ctx;
     private static long savedAt;
@@ -35,7 +36,9 @@ final class Biegi {
         ctx = c.getApplicationContext();
         SharedPreferences p = ctx.getSharedPreferences("rc_gears", Context.MODE_PRIVATE);
         ratio = new double[6];
-        for (int i = 0; i < 6; i++) ratio[i] = p.getFloat("r" + i, (float) DEF[i]);
+        boolean old = p.getInt("ver", 1) != VER;
+        for (int i = 0; i < 6; i++) ratio[i] = old ? DEF[i] : p.getFloat("r" + i, (float) DEF[i]);
+        if (old) p.edit().putInt("ver", VER).apply();
     }
 
     private static void save() {
@@ -53,16 +56,17 @@ final class Biegi {
         init(c);
         int up = Prefs.shiftRpm(c);
         int spd = Auto.speed();
-        if (rpm < 700 || spd < 5 || !Auto.canSpeedFresh()) {
+        // poniżej 950 obr/min to bieg jałowy: sprzęgło wciśnięte albo luz – wtedy biegu nie da się policzyć
+        if (rpm < 950 || spd < 5 || !Auto.canSpeedFresh()) {
             gear = 0;
             candCnt = 0;
             lowSince = 0;
             return;
         }
         double r = Auto.canKmh / rpm * 1000.0;
-        // najbliższy bieg w granicach ±12%
+        // najbliższy bieg w granicach ±9%
         int g = 0;
-        double best = 0.12;
+        double best = 0.09;
         for (int i = 0; i < 6; i++) {
             double d = Math.abs(r / ratio[i] - 1);
             if (d < best) {
@@ -72,7 +76,7 @@ final class Biegi {
         }
         lastR = r;
         long tl = android.os.SystemClock.elapsedRealtime();
-        if (tl - logAt >= 5000) { // test: dane do ustawienia przełożeń
+        if (tl - logAt >= 10000) { // test: dane do ustawienia przełożeń
             logAt = tl;
             AccWatch.log(String.format(Locale.US, "Bieg? %d km/h, %d obr → %.1f km/h na 1000 obr → %s",
                     spd, rpm, r, g == 0 ? "nie rozpoznany" : "bieg " + g));
@@ -90,7 +94,9 @@ final class Biegi {
         }
         if (g == 0) return;
         if (candCnt >= 4) {                  // stabilna jazda – dopasuj przełożenie
-            ratio[g - 1] = ratio[g - 1] * 0.97 + r * 0.03;
+            double nr = ratio[g - 1] * 0.97 + r * 0.03;
+            double d0 = DEF[g - 1];
+            ratio[g - 1] = Math.max(d0 * 0.95, Math.min(d0 * 1.05, nr)); // nie odjeżdża dalej niż ±5% od zmierzonego
             save();
         }
         if (up <= 0 || hintedGear == g) return;
