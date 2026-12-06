@@ -1470,7 +1470,7 @@ public class MainActivity extends Activity {
     private String shiftLabel() {
         int r = Prefs.shiftRpm(this);
         return r <= 0 ? "⬆⬇ Podpowiedź biegu: wyłączona"
-                : "⬆⬇ Podpowiedź biegu: wyższy od " + r + ", niższy poniżej " + Math.max(1000, r - 800)
+                : "⬆⬇ Podpowiedź biegu: wyższy od " + r + ", niższy poniżej " + 1200
                 + " obr/min (kliknij, by zmienić)";
     }
 
