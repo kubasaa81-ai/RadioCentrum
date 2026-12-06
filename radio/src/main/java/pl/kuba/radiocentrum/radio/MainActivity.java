@@ -1159,7 +1159,7 @@ public class MainActivity extends Activity {
 
         // dane jazdy zamiast rysunku auta
         boolean can = Prefs.canOn(this);
-        String[] labels = {"Prędkość", can ? "Paliwo" : "Kierunek", "Temperatura", "Dystans trasy", "Czas jazdy", "Średnia",
+        String[] labels = {"Prędkość", can ? "Paliwo" : "Kierunek", "Temperatura", "Dystans trasy", "Czas jazdy", can ? "Obroty / bieg" : "Średnia",
                 can ? "Zasięg" : "Maks.", "Światła", "Telefon"};
         dataVals = new TextView[labels.length];
         LinearLayout gridData = new LinearLayout(this);
@@ -1875,7 +1875,13 @@ public class MainActivity extends Activity {
         long min = Fotoradary.movingMs / 60000;
         dataVals[4].setText(min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min");
         double hrs = Fotoradary.movingMs / 3600000.0;
-        dataVals[5].setText(hrs > 0.01 ? Math.round(km / hrs) + " km/h" : "–");
+        if (Prefs.canOn(this)) { // test: obroty z CAN i rozpoznany bieg (zamiast średniej prędkości)
+            int rp = CanBus.rpm;
+            int g = Biegi.gear;
+            dataVals[5].setText((rp < 0 ? "–" : String.valueOf(rp)) + " / " + (g == 0 ? "–" : String.valueOf(g)));
+        } else {
+            dataVals[5].setText(hrs > 0.01 ? Math.round(km / hrs) + " km/h" : "–");
+        }
         dataVals[6].setText(can ? CanBus.rangeText() : Fotoradary.maxKmh > 0 ? Fotoradary.maxKmh + " km/h" : "–");
         boolean on = LightSensor.isOn(this);
         dataVals[7].setText(on ? "💡 WŁ" : "wył.");
