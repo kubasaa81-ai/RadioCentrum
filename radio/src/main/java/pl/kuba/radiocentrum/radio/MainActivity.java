@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
         public void run() {
             refreshStatus();
             refreshHomeData();
-            tickH.postDelayed(this, 1500);
+            tickH.postDelayed(this, 1000);
         }
     };
 
