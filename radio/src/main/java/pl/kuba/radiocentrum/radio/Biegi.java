@@ -92,8 +92,8 @@ final class Biegi {
             hint(c, true, g, g + 1, rpm);
             return;
         }
-        // ⬇ niższy: obroty < próg redukcji przez 2 s, prędkość ≥ 15 km/h, po redukcji ≤ 3000 obr/min
-        int down = Math.max(1000, up - 800);
+        // ⬇ niższy: obroty < 1200 przez 2 s, prędkość ≥ 15 km/h, po redukcji ≤ 3000 obr/min
+        int down = 1200; // poniżej 1200 obr/min (przez 2 s) – podpowiedź „redukuj”
         if (g > 1 && rpm < down && spd >= 15 && rpm * ratio[g - 1] / ratio[g - 2] <= 3000) {
             if (lowSince == 0) lowSince = now;
             else if (now - lowSince >= 2000) hint(c, false, g, g - 1, rpm);
