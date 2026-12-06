@@ -59,8 +59,12 @@ final class Fotoradary {
         tripM = 0;
         movingMs = 0;
         maxKmh = 0;
+        tripStart = System.currentTimeMillis();
         saveTrip(true);
     }
+
+    /** Kiedy zaczęła się obecna trasa (zegar ścienny). */
+    static volatile long tripStart;
 
     /** Trasa trzymana na stałe – nie znika, gdy system zamknie aplikację w tle. */
     static void loadTrip(Context c) {
@@ -70,6 +74,7 @@ final class Fotoradary {
         tripM = p.getFloat("m", 0);
         movingMs = p.getLong("ms", 0);
         maxKmh = p.getInt("max", 0);
+        tripStart = p.getLong("st", 0);
     }
 
     static void saveTrip(boolean now) {
@@ -78,7 +83,8 @@ final class Fotoradary {
         if (!now && t - tripSavedAt < 20000) return;
         tripSavedAt = t;
         tripCtx.getSharedPreferences("rc_trip", Context.MODE_PRIVATE).edit()
-                .putFloat("m", (float) tripM).putLong("ms", movingMs).putInt("max", maxKmh).apply();
+                .putFloat("m", (float) tripM).putLong("ms", movingMs).putInt("max", maxKmh)
+                .putLong("st", tripStart).apply();
     }
 
     private static final Set<Long> alerted = new HashSet<>();

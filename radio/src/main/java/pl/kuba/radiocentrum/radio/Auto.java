@@ -114,8 +114,8 @@ final class Auto {
         month(c);
         if (rpm < 500) {
             if (runSince != 0 && rpm == 0) {
-                sendState(c, true); // silnik zgaszony → miejsce postoju na telefon
-                engineStopped(c);
+                engineStopped(c);   // najpierw zapisz trasę do historii
+                sendState(c, true); // silnik zgaszony → miejsce postoju i historia tras na telefon
             }
             idleEnd(c, now);
             runSince = 0;
@@ -341,6 +341,12 @@ final class Auto {
             if (left != Integer.MIN_VALUE) m.put("serviceLeft", left);
             m.put("refuels", Paliwo.log());
             m.put("idles", new org.json.JSONArray(p.getString("idles", "[]")));
+            m.put("trips", trips(c));
+            // trwająca trasa (widać na telefonie na bieżąco)
+            if (runSince != 0 && Fotoradary.tripM >= 100) {
+                m.put("tripNowKm", Math.round(Fotoradary.tripM / 100.0) / 10.0);
+                m.put("tripNowMin", Math.round(Fotoradary.movingMs / 60000.0));
+            }
             // trwający postój na pracującym silniku (widać na telefonie na bieżąco)
             if (idleSince != 0 && runSince != 0) {
                 long ms = android.os.SystemClock.elapsedRealtime() - idleSince;
@@ -384,7 +390,49 @@ final class Auto {
         YanRadio.newTrip(); // następna jazda – Yanosik znów sam wystartuje raz
         if (c == null) return;
         Fotoradary.saveTrip(true);
-        c.getSharedPreferences("rc_trip", Context.MODE_PRIVATE).edit().putBoolean("pending", true).apply();
+        SharedPreferences tp = c.getSharedPreferences("rc_trip", Context.MODE_PRIVATE);
+        if (!tp.getBoolean("pending", false)) recordTrip(c); // raz na trasę
+        tp.edit().putBoolean("pending", true).apply();
+    }
+
+    /** Historia tras z ostatnich 7 dni (start, koniec, km, min jazdy, maks.) – starsze same się kasują. */
+    private static void recordTrip(Context c) {
+        double km = Fotoradary.tripM / 1000.0;
+        if (km < 0.3) return; // samo przestawienie auta – pomijamy
+        long end = System.currentTimeMillis();
+        long start = Fotoradary.tripStart > 0 && Fotoradary.tripStart < end ? Fotoradary.tripStart
+                : end - Fotoradary.movingMs;
+        try {
+            SharedPreferences p = c.getSharedPreferences("rc_auto", Context.MODE_PRIVATE);
+            org.json.JSONArray a = new org.json.JSONArray(p.getString("trips", "[]"));
+            org.json.JSONArray out = new org.json.JSONArray();
+            long cut = end - 7L * 24 * 3600 * 1000;
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject e = a.optJSONObject(i);
+                if (e != null && e.optLong("end") >= cut) out.put(e);
+            }
+            out.put(J.obj("start", start, "end", end, "km", Math.round(km * 10) / 10.0,
+                    "min", Math.round(Fotoradary.movingMs / 60000.0), "max", Fotoradary.maxKmh));
+            p.edit().putString("trips", out.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Trasy z ostatnich 7 dni (do wysłania na telefon). */
+    static org.json.JSONArray trips(Context c) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("rc_auto", Context.MODE_PRIVATE)
+                    .getString("trips", "[]"));
+            org.json.JSONArray out = new org.json.JSONArray();
+            long cut = System.currentTimeMillis() - 7L * 24 * 3600 * 1000;
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject e = a.optJSONObject(i);
+                if (e != null && e.optLong("end") >= cut) out.put(e);
+            }
+            return out;
+        } catch (Exception e) {
+            return new org.json.JSONArray();
+        }
     }
 
     static volatile int shiftCount, maxRpmSeen;

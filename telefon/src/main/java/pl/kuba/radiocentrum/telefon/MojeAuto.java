@@ -208,6 +208,7 @@ public class MojeAuto extends Activity {
         col.addView(r2, lp(8));
 
         // --- statystyki miesięczne
+        col.addView(card("🛣 Trasy z ostatnich 7 dni", trips(s), 0xFF2E7D32), lp(14));
         col.addView(card("📊 Statystyki miesięczne", stats(s, sp), 0xFF8E24AA), lp(14));
         LinearLayout r3 = row();
         r3.addView(button("💰 Cena paliwa: " + price(sp), 0xFF6A1B9A, v -> askPrice()), weight());
@@ -459,6 +460,63 @@ public class MojeAuto extends Activity {
                 })
                 .setNegativeButton("Anuluj", null)
                 .show();
+    }
+
+    /** Trasy z tygodnia, pogrupowane po dniach; starsze niż 7 dni nie są pokazywane (radio też je kasuje). */
+    private static String trips(JSONObject s) {
+        String now = s.has("tripNowKm") ? String.format(Locale.US, "🚗 TERAZ: %.1f km · %d min jazdy\n\n",
+                s.optDouble("tripNowKm"), s.optInt("tripNowMin")) : "";
+        JSONArray a = s.optJSONArray("trips");
+        long cut = System.currentTimeMillis() - 7L * 24 * 3600 * 1000;
+        java.util.TreeMap<String, List<JSONObject>> days = new java.util.TreeMap<>(Collections.reverseOrder());
+        SimpleDateFormat dk = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        if (a != null) {
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject e = a.optJSONObject(i);
+                if (e == null || e.optLong("end") < cut) continue;
+                String k = dk.format(new Date(e.optLong("start")));
+                List<JSONObject> l = days.get(k);
+                if (l == null) days.put(k, l = new ArrayList<>());
+                l.add(e);
+            }
+        }
+        if (days.isEmpty()) return now + "Brak – trasa zapisze się po zgaszeniu silnika.";
+        SimpleDateFormat dayF = new SimpleDateFormat("EEEE d.MM", new Locale("pl"));
+        SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ROOT);
+        StringBuilder sb = new StringBuilder(now);
+        double wk = 0;
+        long wmin = 0;
+        int wn = 0;
+        for (java.util.Map.Entry<String, List<JSONObject>> d : days.entrySet()) {
+            List<JSONObject> l = d.getValue();
+            double dkm = 0;
+            long dmin = 0;
+            StringBuilder rows = new StringBuilder();
+            for (JSONObject e : l) {
+                dkm += e.optDouble("km");
+                dmin += e.optLong("min");
+                rows.append(String.format(Locale.US, "   %s–%s  ·  %.1f km  ·  %d min",
+                        hm.format(new Date(e.optLong("start"))), hm.format(new Date(e.optLong("end"))),
+                        e.optDouble("km"), e.optLong("min")));
+                if (e.optInt("max") > 0) rows.append("  ·  maks. ").append(e.optInt("max")).append(" km/h");
+                rows.append("\n");
+            }
+            wk += dkm;
+            wmin += dmin;
+            wn += l.size();
+            try {
+                sb.append("📅 ").append(dayF.format(dk.parse(d.getKey())));
+            } catch (Exception ex) {
+                sb.append("📅 ").append(d.getKey());
+            }
+            sb.append(String.format(Locale.US, ":  %.1f km · %s\n", dkm, hmin(dmin))).append(rows);
+        }
+        sb.append(String.format(Locale.US, "\nRazem w tygodniu: %d tras · %.1f km · %s", wn, wk, hmin(wmin)));
+        return sb.toString();
+    }
+
+    private static String hmin(long min) {
+        return min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min";
     }
 
     private static String idles(JSONObject s) {
