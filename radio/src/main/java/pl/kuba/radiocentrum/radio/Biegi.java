@@ -23,7 +23,8 @@ final class Biegi {
 
     static volatile int gear;      // aktualny bieg (0 = nie wiadomo / sprzęgło / luz)
     private static int candGear, candCnt;
-    private static int hintedGear = -1;
+    private static int upHinted = -1, downHinted = -1;
+    private static long downAt;
     private static long lowSince, saidAt;
     static volatile int upCount, downCount;
     static volatile String last = "jeszcze nie było";
@@ -75,12 +76,6 @@ final class Biegi {
             }
         }
         lastR = r;
-        long tl = android.os.SystemClock.elapsedRealtime();
-        if (tl - logAt >= 10000) { // test: dane do ustawienia przełożeń
-            logAt = tl;
-            AccWatch.log(String.format(Locale.US, "Bieg? %d km/h, %d obr → %.1f km/h na 1000 obr → %s",
-                    spd, rpm, r, g == 0 ? "nie rozpoznany" : "bieg " + g));
-        }
         if (g == candGear) candCnt++;
         else {
             candGear = g;
@@ -89,7 +84,8 @@ final class Biegi {
         if (candCnt < 2) return;             // ten sam bieg 2 odczyty z rzędu
         if (g != gear) {
             gear = g;
-            hintedGear = -1;                 // nowy bieg – można znowu podpowiedzieć
+            upHinted = -1;                   // nowy bieg – można znowu podpowiedzieć
+            downHinted = -1;
             lowSince = 0;
         }
         if (g == 0) return;
@@ -99,27 +95,43 @@ final class Biegi {
             ratio[g - 1] = Math.max(d0 * 0.95, Math.min(d0 * 1.05, nr)); // nie odjeżdża dalej niż ±5% od zmierzonego
             save();
         }
-        if (up <= 0 || hintedGear == g) return;
+        if (up <= 0) return;
         long now = android.os.SystemClock.elapsedRealtime();
-        if (now - saidAt < 3000) return;
+        if (now - saidAt < 2500) return;
 
-        // ⬆ wyższy: obroty ≥ próg, nie najwyższy bieg, po zmianie obroty nie spadną poniżej 1250
-        if (g < 6 && rpm >= up && rpm * ratio[g - 1] / ratio[g] >= 1250) {
+        // ⬆ wyższy: obroty ≥ próg, nie najwyższy bieg, po zmianie obroty nie spadną poniżej 1250 – raz na bieg
+        if (upHinted != g && g < 6 && rpm >= up && rpm * ratio[g - 1] / ratio[g] >= 1250) {
+            upHinted = g;
             hint(c, true, g, g + 1, rpm);
             return;
         }
-        // ⬇ niższy: obroty < 1200 przez 2 s, prędkość ≥ 15 km/h, po redukcji ≤ 3000 obr/min
-        int down = 1200; // poniżej 1200 obr/min (przez 2 s) – podpowiedź „redukuj”
-        if (g > 1 && rpm < down && spd >= 15 && rpm * ratio[g - 1] / ratio[g - 2] <= 3000) {
+        // ⬇ niższy: obroty < 1200 przez 1 s, prędkość ≥ 15 km/h.
+        // Proponuje bieg, na którym obroty wrócą do ok. 1500 (np. z 6 od razu na 4), ale nie powyżej 3000.
+        // Jeśli nie zredukujesz, przypomina co 12 s.
+        if (g > 1 && rpm < 1200 && spd >= 15) {
+            int t = 0;
+            for (int k = g - 1; k >= 1; k--) {
+                double nr = rpm * ratio[g - 1] / ratio[k - 1];
+                if (nr > 3000) break;
+                t = k;
+                if (nr >= 1500) break;
+            }
+            if (t == 0) {
+                lowSince = 0;
+                return;
+            }
             if (lowSince == 0) lowSince = now;
-            else if (now - lowSince >= 2000) hint(c, false, g, g - 1, rpm);
+            else if (now - lowSince >= 1000 && (downHinted != g || now - downAt >= 12000)) {
+                downHinted = g;
+                downAt = now;
+                hint(c, false, g, t, rpm);
+            }
         } else {
             lowSince = 0;
         }
     }
 
     private static void hint(Context c, boolean upShift, int from, int to, int rpm) {
-        hintedGear = from;
         saidAt = android.os.SystemClock.elapsedRealtime();
         lowSince = 0;
         if (upShift) upCount++;

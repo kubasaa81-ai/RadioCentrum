@@ -136,8 +136,8 @@ final class BiegGlos {
         new Thread(() -> {
             // NIE zabieramy dźwięku radiu (bez „audio focus”) – fabryczne radio FM nie dostaje sygnału
             // „przestań grać”, więc nic go nie wyłącza; słowo jest po prostu dokładane do tego, co gra.
-            // Na początku 0,25 s ciszy: radio w tym czasie przełącza tor dźwięku i nie ucina początku słowa.
-            int lead = sr / 4 * 2;
+            // Na początku 0,15 s ciszy: radio w tym czasie przełącza tor dźwięku i nie ucina początku słowa.
+            int lead = sr * 3 / 20 * 2; // 0,15 s
             byte[] d = new byte[lead + word.length];
             System.arraycopy(word, 0, d, lead, word.length);
             int frames = d.length / 2;
