@@ -532,11 +532,36 @@ public class YanRadio extends AccessibilityService {
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (visible(p)) {
                 AccWatch.log(name + " po prawej ✅ (próba " + (attempt + 1) + ")");
+                new Handler(Looper.getMainLooper()).postDelayed(() -> narrowRight(app), 1200);
                 return;
             }
             if (attempt < 3) openRight(app, p, name, attempt + 1);
             else say(app, name + " nie chce się otworzyć po prawej – wybierz je z listy po prawej stronie");
         }, 2500);
+    }
+
+    /**
+     * Przesuń pasek podziału w prawo (jak palcem): Pulpit szerszy, Waze wąskie.
+     * Android zatrzaśnie pasek w najbliższym dozwolonym miejscu (ok. 2/3 ekranu).
+     */
+    static void narrowRight(Context c) {
+        YanRadio y = instance;
+        if (y == null || android.os.Build.VERSION.SDK_INT < 24) return;
+        try {
+            android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+            ((android.view.WindowManager) c.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+            float w = dm.widthPixels, h = dm.heightPixels;
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(w * 0.5f, h * 0.55f);
+            path.lineTo(w * 0.70f, h * 0.55f);
+            android.accessibilityservice.GestureDescription g = new android.accessibilityservice.GestureDescription.Builder()
+                    .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 700))
+                    .build();
+            boolean ok = y.dispatchGesture(g, null, null);
+            AccWatch.log(ok ? "Przesuwam pasek podziału w prawo (Pulpit szerszy)" : "Nie udało się przesunąć paska podziału");
+        } catch (Exception e) {
+            AccWatch.log("Pasek podziału: " + e.getMessage());
+        }
     }
 
     /** Pulpit już w lewej połowie: otwórz aplikację zwyczajnie (nie z Pulpitu) – Android kładzie ją w prawej połowie. */
