@@ -1936,9 +1936,17 @@ public class MainActivity extends Activity {
      * Podzielony ekran (Yanosik obok): nasza mapa niepotrzebna – chowamy ją, dane dostają całą szerokość,
      * a czarne pole ostrzeżeń przechodzi na dół karty z danymi. Pełny ekran: mapa wraca na prawo.
      */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration nc) {
+        super.onConfigurationChanged(nc);
+        applySplit(inSplitNow()); // pasek podziału przesunięty – inna szerokość Pulpitu
+    }
+
     private void applySplit(boolean multi) {
         // podzielony ekran (Waze obok): przyciski aplikacji chowamy, dane auta na całą lewą połowę
-        if (homeAppsCol != null) homeAppsCol.setVisibility(multi ? View.GONE : View.VISIBLE);
+        // przy wąskim Pulpicie (połowa ekranu) chowamy przyciski; gdy pasek przesunięty i Pulpit szeroki – zostają
+        boolean narrow = multi && getResources().getConfiguration().screenWidthDp < 600;
+        if (homeAppsCol != null) homeAppsCol.setVisibility(narrow ? View.GONE : View.VISIBLE);
         if (homeFullBtn != null) homeFullBtn.setVisibility(multi ? View.VISIBLE : View.GONE);
         if (homeHint != null) homeHint.setVisibility(multi ? View.GONE : View.VISIBLE);
     }

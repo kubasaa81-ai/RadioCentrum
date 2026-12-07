@@ -551,14 +551,42 @@ public class YanRadio extends AccessibilityService {
             android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
             ((android.view.WindowManager) c.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
             float w = dm.widthPixels, h = dm.heightPixels;
-            android.graphics.Path path = new android.graphics.Path();
-            path.moveTo(w * 0.5f, h * 0.55f);
-            path.lineTo(w * 0.70f, h * 0.55f);
-            android.accessibilityservice.GestureDescription g = new android.accessibilityservice.GestureDescription.Builder()
-                    .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 700))
-                    .build();
-            boolean ok = y.dispatchGesture(g, null, null);
-            AccWatch.log(ok ? "Przesuwam pasek podziału w prawo (Pulpit szerszy)" : "Nie udało się przesunąć paska podziału");
+            // 1) przytrzymaj pasek 0,4 s, 2) przeciągnij w prawo – jak palcem
+            float x0 = w * 0.5f, y0 = h * 0.55f;
+            android.graphics.Path hold = new android.graphics.Path();
+            hold.moveTo(x0, y0);
+            hold.lineTo(x0 + 1, y0);
+            android.accessibilityservice.GestureDescription.StrokeDescription s1 =
+                    new android.accessibilityservice.GestureDescription.StrokeDescription(hold, 0, 400, true);
+            android.graphics.Path drag = new android.graphics.Path();
+            drag.moveTo(x0 + 1, y0);
+            drag.lineTo(w * 0.70f, y0);
+            android.accessibilityservice.GestureDescription.StrokeDescription s2 = s1.continueStroke(drag, 0, 800, false);
+            final AccessibilityService.GestureResultCallback cb = new AccessibilityService.GestureResultCallback() {
+                @Override
+                public void onCompleted(android.accessibilityservice.GestureDescription d) {
+                    AccWatch.log("Pasek podziału: gest wykonany");
+                }
+
+                @Override
+                public void onCancelled(android.accessibilityservice.GestureDescription d) {
+                    AccWatch.log("Pasek podziału: gest przerwany przez system");
+                }
+            };
+            boolean ok = y.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(s1).build(),
+                    new AccessibilityService.GestureResultCallback() {
+                        @Override
+                        public void onCompleted(android.accessibilityservice.GestureDescription d) {
+                            y.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder()
+                                    .addStroke(s2).build(), cb, null);
+                        }
+
+                        @Override
+                        public void onCancelled(android.accessibilityservice.GestureDescription d) {
+                            AccWatch.log("Pasek podziału: przytrzymanie przerwane");
+                        }
+                    }, null);
+            AccWatch.log(ok ? "Przesuwam pasek podziału w prawo (Pulpit szerszy)" : "Nie udało się przesunąć paska podziału – włącz pomocnika ponownie (nowe uprawnienie: gesty)");
         } catch (Exception e) {
             AccWatch.log("Pasek podziału: " + e.getMessage());
         }
