@@ -113,7 +113,7 @@ final class Prefs {
     }
 
     /** Podpowiedź „zmień bieg na wyższy” po przekroczeniu progu obrotów (0 = wyłączona). */
-    static final int[] SHIFT_RPM = {0, 1800, 2000, 2200, 2500};
+    static final int[] SHIFT_RPM = {0, 1800, 1900, 2000, 2200, 2500};
 
     static int shiftRpm(Context c) {
         return c.getSharedPreferences("rc", Context.MODE_PRIVATE).getInt("shiftRpm", 2000);
