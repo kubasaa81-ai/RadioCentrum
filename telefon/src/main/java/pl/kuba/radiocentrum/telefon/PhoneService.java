@@ -186,10 +186,19 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
         main.postDelayed(new Runnable() {
             @Override
             public void run() {
-                send(J.obj("t", "ping"));
-                main.postDelayed(this, 20000);
+                // co 3 s „ping”; radio odpowiada „pong”. Cisza > 9 s = połączenie zerwane → szukaj od nowa
+                Link l = link;
+                if (l != null && !l.isClosed()) {
+                    if (System.currentTimeMillis() - l.lastRx > 9000) {
+                        status = "Rozłączono – szukam radia…";
+                        l.close();
+                    } else {
+                        send(J.obj("t", "ping", "hb", 3));
+                    }
+                }
+                main.postDelayed(this, 3000);
             }
-        }, 20000);
+        }, 3000);
     }
 
     @Override
@@ -277,7 +286,7 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
                 } catch (Throwable ignored) {
                 }
             }
-            sleep(isConnected() ? 3000 : 10000);
+            sleep(isConnected() ? 2000 : 4000);
         }
     }
 
@@ -429,6 +438,8 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     @Override
     public void onMessage(final Link l, JSONObject m) {
         switch (m.optString("t")) {
+            case "pong":
+                break;
             case "dial":
                 dial(m.optString("num"));
                 break;

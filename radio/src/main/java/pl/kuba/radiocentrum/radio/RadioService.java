@@ -128,6 +128,7 @@ public class RadioService extends Service implements Link.Handler {
         new Thread(this::btLoop, "rc-bt").start();
         new Thread(this::wifiLoop, "rc-wifi").start();
         new Thread(this::beaconLoop, "rc-beacon").start();
+        new Thread(this::watchLoop, "rc-watch").start();
     }
 
     @Override
@@ -305,6 +306,15 @@ public class RadioService extends Service implements Link.Handler {
         }
     }
 
+    /** Telefon pinguje co 3 s: cisza > 9 s = telefon zniknął → od razu „Telefon niepołączony”. */
+    private void watchLoop() {
+        while (running) {
+            Link l = link;
+            if (l != null && !l.isClosed() && l.hb && System.currentTimeMillis() - l.lastRx > 9000) l.close();
+            sleep(1000);
+        }
+    }
+
     // ------------------------------------------------------------------ obsługa połączenia
 
     private void startLink(final Link l) {
@@ -339,6 +349,12 @@ public class RadioService extends Service implements Link.Handler {
 
     @Override
     public void onMessage(Link l, final JSONObject m) {
+        if ("ping".equals(m.optString("t"))) {
+            // odpowiedź od razu z wątku odczytu – telefon po ciszy > 9 s uznaje połączenie za zerwane
+            if (m.has("hb")) l.hb = true;
+            l.send(J.obj("t", "pong"));
+            return;
+        }
         main.post(() -> handle(m));
     }
 

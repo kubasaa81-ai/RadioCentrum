@@ -26,6 +26,10 @@ public class Link {
     private final Writer out;
     public final String kind;
     private volatile boolean closed;
+    /** Kiedy ostatnio coś przyszło z drugiej strony (do wykrywania zerwanego połączenia). */
+    public volatile long lastRx = System.currentTimeMillis();
+    /** Druga strona wysyła częste „ping” – można szybko wykrywać zerwanie. */
+    public volatile boolean hb;
 
     public Link(Closeable socket, InputStream is, OutputStream os, String kind) {
         this.socket = socket;
@@ -35,7 +39,9 @@ public class Link {
     }
 
     public String readLine() throws IOException {
-        return in.readLine();
+        String l = in.readLine();
+        lastRx = System.currentTimeMillis();
+        return l;
     }
 
     public synchronized boolean send(JSONObject m) {
@@ -56,6 +62,7 @@ public class Link {
         try {
             String line;
             while (!closed && (line = in.readLine()) != null) {
+                lastRx = System.currentTimeMillis();
                 try {
                     h.onMessage(this, new JSONObject(line));
                 } catch (Exception ignored) {
