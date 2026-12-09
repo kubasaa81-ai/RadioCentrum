@@ -235,10 +235,10 @@ final class Diagnostyka {
 
         sec(sb, "YANOSIK – OKIENKO PŁYWAJĄCE");
         try {
-            PackageManager pm = c.getPackageManager();
+            PackageManager ypm = c.getPackageManager();
             android.app.AppOpsManager ao = (android.app.AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
             boolean any = false;
-            for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
+            for (PackageInfo pi : ypm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
                 if (!pi.packageName.toLowerCase(Locale.ROOT).contains("yanosik")) continue;
                 any = true;
                 ApplicationInfo ai = pi.applicationInfo;
