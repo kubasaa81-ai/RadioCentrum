@@ -1159,16 +1159,17 @@ public class MainActivity extends Activity {
 
         // dane jazdy zamiast rysunku auta
         boolean can = Prefs.canOn(this);
-        String[] labels = {"Prędkość", can ? "Paliwo" : "Kierunek", "Temperatura", "Dystans trasy", "Czas jazdy", can ? "Obroty / bieg" : "Średnia",
-                can ? "Zasięg" : "Maks.", "Światła", "Telefon"};
+        // kafelki: 0 prędkość, 1 temperatura, 2 obroty/bieg | 3 paliwo/zasięg, 4 dystans/czas (szersze) | 5 światła, 6 telefon
+        String[] labels = {"Prędkość", "Temperatura", can ? "Obroty / bieg" : "Średnia",
+                can ? "Paliwo / zasięg" : "Kierunek / maks.", "Dystans / czas jazdy", "Światła", "Telefon"};
+        int[][] rows = {{0, 1, 2}, {3, 4}, {5, 6}};
         dataVals = new TextView[labels.length];
         LinearLayout gridData = new LinearLayout(this);
         gridData.setOrientation(LinearLayout.VERTICAL);
-        for (int r = 0; r < 3; r++) {
+        for (int[] rowIdx : rows) {
             LinearLayout rowD = new LinearLayout(this);
             rowD.setOrientation(LinearLayout.HORIZONTAL);
-            for (int c = 0; c < 3; c++) {
-                int idx = r * 3 + c;
+            for (int idx : rowIdx) {
                 LinearLayout tile = new LinearLayout(this);
                 tile.setOrientation(LinearLayout.VERTICAL);
                 tile.setGravity(Gravity.CENTER);
@@ -1185,21 +1186,21 @@ public class MainActivity extends Activity {
                 Ui.autoSize(val, 11, 24);
                 tile.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
                 dataVals[idx] = val;
-                if (can && (idx == 1 || idx == 6)) {
+                if (can && idx == 3) {
                     tile.setOnClickListener(v -> Paliwo.show(this));
                     tile.setOnLongClickListener(v -> {
                         Paliwo.show(this);
                         return true;
                     });
                 }
-                if (idx == 2) {
+                if (idx == 1) {
                     tile.setOnLongClickListener(v -> {
                         Pogoda.refresh();
                         toast(Pogoda.info());
                         return true;
                     });
                 }
-                if (idx == 3) {
+                if (idx == 4) {
                     tile.setOnLongClickListener(v -> {
                         Fotoradary.resetTrip();
                         toast("Trasa wyzerowana");
@@ -1211,7 +1212,7 @@ public class MainActivity extends Activity {
             gridData.addView(rowD, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
         left.addView(gridData, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        TextView hintTrip = Ui.text(this, "Przytrzymaj „Dystans trasy”, aby wyzerować", 12, 0xFF78909C, false);
+        TextView hintTrip = Ui.text(this, "Przytrzymaj „Dystans / czas jazdy”, aby wyzerować", 12, 0xFF78909C, false);
         hintTrip.setGravity(Gravity.CENTER);
         left.addView(hintTrip);
         homeFullBtn = Ui.buttonFit(this, "⛶ Pulpit na cały ekran", 0xFF0277BD, 17, v -> fullScreen());
@@ -1863,37 +1864,37 @@ public class MainActivity extends Activity {
         float b = Fotoradary.bearing;
         boolean can = Prefs.canOn(this);
         if (can) {
-            dataVals[1].setText(CanBus.fuelText());
-            dataVals[1].setTextColor(CanBus.fuelL >= 0 && CanBus.fuelL <= 8 ? 0xFFEF5350 : Ui.WHITE);
+            dataVals[3].setText(CanBus.fuelText() + " / " + CanBus.rangeText());
+            dataVals[3].setTextColor(CanBus.fuelL >= 0 && CanBus.fuelL <= 8 ? 0xFFEF5350 : Ui.WHITE);
         } else {
-            dataVals[1].setText(b < 0 ? "–" : "➤ " + DIRS[Math.round(b / 45f) % 8]);
+            dataVals[3].setText((b < 0 ? "–" : "➤ " + DIRS[Math.round(b / 45f) % 8]) + " / "
+                    + (Fotoradary.maxKmh > 0 ? Fotoradary.maxKmh + " km/h" : "–"));
         }
         Pogoda.tick(this);
-        dataVals[2].setText(Pogoda.text());
+        dataVals[1].setText(Pogoda.text());
         double tc = Pogoda.tempC;
-        dataVals[2].setTextColor(Double.isNaN(tc) ? Ui.WHITE : tc <= 3 ? 0xFF81D4FA : tc >= 28 ? 0xFFFFAB40 : Ui.WHITE);
+        dataVals[1].setTextColor(Double.isNaN(tc) ? Ui.WHITE : tc <= 3 ? 0xFF81D4FA : tc >= 28 ? 0xFFFFAB40 : Ui.WHITE);
         double km = Fotoradary.tripM / 1000.0;
-        dataVals[3].setText(km < 10 ? String.format(Locale.US, "%.1f km", km) : Math.round(km) + " km");
         long min = Fotoradary.movingMs / 60000;
-        dataVals[4].setText(min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min");
+        dataVals[4].setText((km < 10 ? String.format(Locale.US, "%.1f km", km) : Math.round(km) + " km") + " / "
+                + (min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min"));
         double hrs = Fotoradary.movingMs / 3600000.0;
-        if (Prefs.canOn(this)) { // test: obroty z CAN i rozpoznany bieg (zamiast średniej prędkości)
+        if (can) { // obroty z CAN i rozpoznany bieg
             int rp = CanBus.rpm;
             int g = Biegi.gear;
             String gs = g != 0 ? String.valueOf(g)
                     : Auto.speed() >= 5 && rp >= 700 ? String.format(java.util.Locale.US, "?%.0f", Biegi.lastR) : "–";
-            dataVals[5].setText((rp < 0 ? "–" : String.valueOf(rp)) + " / " + gs);
+            dataVals[2].setText((rp < 0 ? "–" : String.valueOf(rp)) + " / " + gs);
         } else {
-            dataVals[5].setText(hrs > 0.01 ? Math.round(km / hrs) + " km/h" : "–");
+            dataVals[2].setText(hrs > 0.01 ? Math.round(km / hrs) + " km/h" : "–");
         }
-        dataVals[6].setText(can ? CanBus.rangeText() : Fotoradary.maxKmh > 0 ? Fotoradary.maxKmh + " km/h" : "–");
         boolean on = LightSensor.isOn(this);
-        dataVals[7].setText(on ? "💡 WŁ" : "wył.");
-        dataVals[7].setTextColor(on ? 0xFFFFE57F : Ui.WHITE);
+        dataVals[5].setText(on ? "💡 WŁ" : "wył.");
+        dataVals[5].setTextColor(on ? 0xFFFFE57F : Ui.WHITE);
         int bat = Store.phoneBat;
-        dataVals[8].setText(Store.linkKind == null ? "brak" : bat < 0 ? "połączony"
+        dataVals[6].setText(Store.linkKind == null ? "brak" : bat < 0 ? "połączony"
                 : "🔋 " + bat + "%" + (Store.phoneChg ? " ⚡" : ""));
-        dataVals[8].setTextColor(bat >= 0 && bat <= 15 && !Store.phoneChg ? 0xFFEF5350 : Ui.WHITE);
+        dataVals[6].setTextColor(bat >= 0 && bat <= 15 && !Store.phoneChg ? 0xFFEF5350 : Ui.WHITE);
     }
 
     /** Prawa strona Pulpitu: tylko wybrane aplikacje + „Dodaj / usuń aplikacje”. */
