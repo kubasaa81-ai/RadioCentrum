@@ -51,6 +51,10 @@ public class YanRadio extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            h.removeCallbacks(yanWinCheck);
+            h.postDelayed(yanWinCheck, 400);
+        }
         if (LOG_WAZE) {
             long t = System.currentTimeMillis();
             if (t - lastWaze >= 1000) wazeScan();
@@ -506,6 +510,54 @@ public class YanRadio extends AccessibilityService {
             }
             return false;
         }
+    }
+
+    // ---------------------------------------------------------------- okienko pływające Yanosika (test)
+
+    private String lastYanWin = "";
+    private final Runnable yanWinCheck = this::yanWinCheck;
+
+    /** Zapisuje w dzienniku, kiedy okno Yanosika (pełne albo pływające) pojawia się i znika. */
+    private void yanWinCheck() {
+        String now = windows(this, true);
+        if (now.equals(lastYanWin)) return;
+        lastYanWin = now;
+        AccWatch.log(now.isEmpty() ? "[Yanosik] brak okna Yanosika na ekranie" : "[Yanosik] na ekranie: " + now);
+    }
+
+    /** Lista okien na ekranie: pakiet, typ, rozmiar. onlyYan = tylko Yanosik. */
+    static String windows(YanRadio y, boolean onlyYan) {
+        if (y == null) return onlyYan ? "" : "(pomocnik wyłączony – nie widzę okien)";
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (AccessibilityWindowInfo w : y.getWindows()) {
+                AccessibilityNodeInfo r = null;
+                try {
+                    r = w.getRoot();
+                } catch (Exception ignored) {
+                }
+                CharSequence pk = r == null ? null : r.getPackageName();
+                if (r != null) r.recycle();
+                if (onlyYan && !isYan(pk)) continue;
+                android.graphics.Rect b = new android.graphics.Rect();
+                w.getBoundsInScreen(b);
+                String type;
+                switch (w.getType()) {
+                    case AccessibilityWindowInfo.TYPE_APPLICATION: type = "aplikacja"; break;
+                    case AccessibilityWindowInfo.TYPE_SYSTEM: type = "systemowe/pływające"; break;
+                    case AccessibilityWindowInfo.TYPE_INPUT_METHOD: type = "klawiatura"; break;
+                    case AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER: type = "pasek podziału"; break;
+                    default: type = "typ " + w.getType();
+                }
+                if (sb.length() > 0) sb.append(onlyYan ? "; " : "\n");
+                sb.append(pk == null ? "?" : pk).append(" · ").append(type)
+                        .append(" · ").append(b.width()).append('x').append(b.height())
+                        .append(" @").append(b.left).append(',').append(b.top);
+            }
+        } catch (Exception e) {
+            sb.append("błąd: ").append(e);
+        }
+        return sb.toString();
     }
 
     /** Czy okno danej aplikacji jest teraz na ekranie (odczyt przez pomocnika). */

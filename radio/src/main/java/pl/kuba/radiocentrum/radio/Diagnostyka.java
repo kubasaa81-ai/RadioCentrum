@@ -233,6 +233,47 @@ final class Diagnostyka {
             }
         }
 
+        sec(sb, "YANOSIK – OKIENKO PŁYWAJĄCE");
+        try {
+            PackageManager pm = c.getPackageManager();
+            android.app.AppOpsManager ao = (android.app.AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
+            boolean any = false;
+            for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
+                if (!pi.packageName.toLowerCase(Locale.ROOT).contains("yanosik")) continue;
+                any = true;
+                ApplicationInfo ai = pi.applicationInfo;
+                sb.append("pakiet=").append(pi.packageName).append("  wersja=").append(pi.versionName)
+                        .append("  włączona=").append(ai.enabled)
+                        .append("  zatrzymana=").append((ai.flags & ApplicationInfo.FLAG_STOPPED) != 0)
+                        .append("  na karcie SD=").append((ai.flags & ApplicationInfo.FLAG_EXTERNAL_STORAGE) != 0)
+                        .append('\n');
+                boolean asks = false;
+                if (pi.requestedPermissions != null)
+                    for (String rp : pi.requestedPermissions)
+                        if ("android.permission.SYSTEM_ALERT_WINDOW".equals(rp)) asks = true;
+                sb.append("  prosi o „wyświetlanie nad innymi”=").append(asks).append('\n');
+                try {
+                    int mode = ao.checkOpNoThrow("android:system_alert_window", ai.uid, pi.packageName);
+                    sb.append("  wyświetlanie nad innymi: ").append(mode == android.app.AppOpsManager.MODE_ALLOWED ? "DOZWOLONE"
+                            : mode == android.app.AppOpsManager.MODE_DEFAULT ? "domyślne (raczej NIE)" : "ZABRONIONE (" + mode + ")").append('\n');
+                } catch (Throwable t) {
+                    sb.append("  wyświetlanie nad innymi: nie da się sprawdzić (").append(t.getClass().getSimpleName()).append(")\n");
+                }
+                for (String op : new String[]{"android:run_in_background", "android:run_any_in_background"}) {
+                    try {
+                        int m = ao.checkOpNoThrow(op, ai.uid, pi.packageName);
+                        sb.append("  ").append(op).append('=').append(m == 0 ? "dozwolone" : "ograniczone (" + m + ")").append('\n');
+                    } catch (Throwable t) {
+                        sb.append("  ").append(op).append(": ?\n");
+                    }
+                }
+            }
+            if (!any) sb.append("Yanosik nie jest zainstalowany w radiu\n");
+        } catch (Exception e) {
+            sb.append("błąd: ").append(e).append('\n');
+        }
+        sb.append("\nOkna teraz na ekranie:\n").append(YanRadio.windows(YanRadio.instance, false)).append('\n');
+
         sb.append("\n=== KONIEC ===\n");
         return sb.toString();
     }
