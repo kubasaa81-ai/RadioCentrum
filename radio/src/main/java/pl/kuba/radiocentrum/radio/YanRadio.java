@@ -270,6 +270,10 @@ public class YanRadio extends AccessibilityService {
         startedThisTrip = false;
     }
 
+    static boolean startedThisTrip() {
+        return startedThisTrip;
+    }
+
     /** Czy na ekranie (na wierzchu) jest teraz Yanosik. null = nie wiadomo (odczyt wyłączony). */
     static Boolean yanOnTop() {
         YanRadio y = instance;

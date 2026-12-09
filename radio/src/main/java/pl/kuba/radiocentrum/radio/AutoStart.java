@@ -134,14 +134,15 @@ final class AutoStart {
             pulpitAt = t;
         }
         int extra = Prefs.startExtra(app);
-        if (extra == 2 && YanRadio.pkg(app) != null) {
+        if (extra == 2 && !YanRadio.startedThisTrip() && YanRadio.pkg(app) != null) {
             // Yanosik w tle: włącz go, a gdy wystartuje – wróć na Pulpit (Yanosik pokaże swoje okienko nad Pulpitem)
             h.postDelayed(() -> YanRadio.launchNow(app), pulpitAt);
-            h.postDelayed(() -> {
-                AccWatch.log("Yanosik działa w tle – wracam na Pulpit");
-                backToPulpit(app);
-            }, pulpitAt + 9000);
-            h.postDelayed(() -> backToPulpit(app), pulpitAt + 16000);
+            // Yanosik uruchamia się długo i potrafi sam wrócić na wierzch (ekran startowy, GPS) – kilka powrotów
+            long[] back = {8000, 14000, 22000, 32000, 45000, 60000};
+            for (int k = 0; k < back.length; k++) {
+                final int n = k + 1;
+                h.postDelayed(() -> yanBack(app, n), pulpitAt + back[k]);
+            }
             return;
         }
         h.postDelayed(() -> backToPulpit(app), pulpitAt);
@@ -150,6 +151,13 @@ final class AutoStart {
         if (extra == 1 && YanRadio.installed(app, YanRadio.WAZE)) { // na koniec: Pulpit po lewej, Waze po prawej
             h.postDelayed(() -> YanRadio.splitWith(app, YanRadio.WAZE, "Waze"), pulpitAt + 17000);
         }
+    }
+
+    /** Powrót na Pulpit po starcie Yanosika (gdy Pulpit już jest na ekranie – nic nie rób). */
+    private static void yanBack(Context app, int n) {
+        if (MainActivity.pulpitOnTop()) return; // Pulpit już jest na ekranie
+        AccWatch.log("Start: Yanosik w tle – wracam na Pulpit (" + n + ")");
+        backToPulpit(app);
     }
 
     private static long lastEnsure;
