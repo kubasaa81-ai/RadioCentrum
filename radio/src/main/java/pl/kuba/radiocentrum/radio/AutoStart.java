@@ -133,10 +133,21 @@ final class AutoStart {
         } else {
             pulpitAt = t;
         }
+        int extra = Prefs.startExtra(app);
+        if (extra == 2 && YanRadio.pkg(app) != null) {
+            // Yanosik w tle: włącz go, a gdy wystartuje – wróć na Pulpit (Yanosik pokaże swoje okienko nad Pulpitem)
+            h.postDelayed(() -> YanRadio.launchNow(app), pulpitAt);
+            h.postDelayed(() -> {
+                AccWatch.log("Yanosik działa w tle – wracam na Pulpit");
+                backToPulpit(app);
+            }, pulpitAt + 9000);
+            h.postDelayed(() -> backToPulpit(app), pulpitAt + 16000);
+            return;
+        }
         h.postDelayed(() -> backToPulpit(app), pulpitAt);
         h.postDelayed(() -> backToPulpit(app), pulpitAt + 6000);
         h.postDelayed(() -> backToPulpit(app), pulpitAt + 15000);
-        if (Prefs.yanSplit(app) && YanRadio.installed(app, YanRadio.WAZE)) { // na koniec: Pulpit po lewej, Waze po prawej
+        if (extra == 1 && YanRadio.installed(app, YanRadio.WAZE)) { // na koniec: Pulpit po lewej, Waze po prawej
             h.postDelayed(() -> YanRadio.splitWith(app, YanRadio.WAZE, "Waze"), pulpitAt + 17000);
         }
     }

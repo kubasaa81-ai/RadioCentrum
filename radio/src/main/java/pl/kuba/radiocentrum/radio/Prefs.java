@@ -78,6 +78,21 @@ final class Prefs {
         c.getSharedPreferences("rc", Context.MODE_PRIVATE).edit().putBoolean("yanSplit", v).apply();
     }
 
+    /** Co przy starcie radia, po radiu FM: 0 = sam Pulpit, 1 = Waze obok, 2 = Yanosik w tle (okienko nad Pulpitem). */
+    static int startExtra(Context c) {
+        android.content.SharedPreferences sp = c.getSharedPreferences("rc", Context.MODE_PRIVATE);
+        return sp.getInt("startExtra", 2);
+    }
+
+    static void setStartExtra(Context c, int v) {
+        c.getSharedPreferences("rc", Context.MODE_PRIVATE).edit().putInt("startExtra", v)
+                .putBoolean("yanSplit", v == 1).apply();
+    }
+
+    static String startExtraLabel(int v) {
+        return v == 1 ? "Przy starcie: Waze obok" : v == 2 ? "Przy starcie: Yanosik w tle" : "Przy starcie: sam Pulpit";
+    }
+
     static boolean fmAuto(Context c) {
         return c.getSharedPreferences("rc", Context.MODE_PRIVATE).getBoolean("fmAuto", true);
     }
