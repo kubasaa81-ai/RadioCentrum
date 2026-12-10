@@ -1159,10 +1159,12 @@ public class MainActivity extends Activity {
 
         // dane jazdy zamiast rysunku auta
         boolean can = Prefs.canOn(this);
-        // kafelki: 0 prędkość, 1 temperatura, 2 obroty/bieg | 3 paliwo/zasięg, 4 dystans/czas (szersze) | 5 światła, 6 telefon
+        // kafelki: 0 prędkość, 1 temperatura, 2 obroty/bieg | 3 paliwo/zasięg, 4 dystans/czas (szersze)
+        //          | 7 od tankowania, 5 światła, 6 telefon
         String[] labels = {"Prędkość", "Temperatura", can ? "Obroty / bieg" : "Średnia",
-                can ? "Paliwo / zasięg" : "Kierunek / maks.", "Dystans / czas jazdy", "Światła", "Telefon"};
-        int[][] rows = {{0, 1, 2}, {3, 4}, {5, 6}};
+                can ? "Paliwo / zasięg" : "Kierunek / maks.", "Dystans / czas jazdy", "Światła", "Telefon",
+                "Od tankowania"};
+        int[][] rows = can ? new int[][]{{0, 1, 2}, {3, 4}, {7, 5, 6}} : new int[][]{{0, 1, 2}, {3, 4}, {5, 6}};
         dataVals = new TextView[labels.length];
         LinearLayout gridData = new LinearLayout(this);
         gridData.setOrientation(LinearLayout.VERTICAL);
@@ -1186,7 +1188,7 @@ public class MainActivity extends Activity {
                 Ui.autoSize(val, 11, 24);
                 tile.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
                 dataVals[idx] = val;
-                if (can && idx == 3) {
+                if (can && (idx == 3 || idx == 7)) {
                     tile.setOnClickListener(v -> Paliwo.show(this));
                     tile.setOnLongClickListener(v -> {
                         Paliwo.show(this);
@@ -1887,6 +1889,10 @@ public class MainActivity extends Activity {
             dataVals[2].setText((rp < 0 ? "–" : String.valueOf(rp)) + " / " + gs);
         } else {
             dataVals[2].setText(hrs > 0.01 ? Math.round(km / hrs) + " km/h" : "–");
+        }
+        if (dataVals[7] != null) {
+            int ks = Paliwo.kmSinceRefuel(this);
+            dataVals[7].setText(ks < 0 ? "–" : ks + " km");
         }
         boolean on = LightSensor.isOn(this);
         dataVals[5].setText(on ? "💡 WŁ" : "wył.");

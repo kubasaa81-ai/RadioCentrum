@@ -143,6 +143,16 @@ final class Paliwo {
         return false;
     }
 
+    /** Kilometry przejechane od ostatniego tankowania (z licznika auta); -1 = jeszcze nie było tankowania. */
+    static int kmSinceRefuel(Context c) {
+        if (app == null && c != null) app = c.getApplicationContext();
+        int now = CanBus.mileageKm;
+        JSONArray lg = log();
+        if (now <= 0 || lg.length() == 0) return -1;
+        int at = lg.optJSONObject(lg.length() - 1).optInt("km", -1);
+        return at <= 0 || now < at ? -1 : now - at;
+    }
+
     static JSONArray log() {
         try {
             return new JSONArray(p().getString("log", "[]"));
