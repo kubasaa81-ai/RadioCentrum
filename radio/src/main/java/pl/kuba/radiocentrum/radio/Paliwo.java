@@ -84,6 +84,7 @@ final class Paliwo {
             e.put("km", km);
             e.put("before", before);
             e.put("after", after);
+            e.put("range", Math.round(after * 100f / CanBus.consumption())); // zasięg zaraz po tankowaniu (stały do następnego)
             // spalanie od poprzedniego tankowania: ile ubyło / ile przejechano
             if (log.length() > 0) {
                 JSONObject prev = log.getJSONObject(log.length() - 1);
@@ -151,6 +152,17 @@ final class Paliwo {
         if (now <= 0 || lg.length() == 0) return -1;
         int at = lg.optJSONObject(lg.length() - 1).optInt("km", -1);
         return at <= 0 || now < at ? -1 : now - at;
+    }
+
+    /** Zasięg zapamiętany przy ostatnim tankowaniu (nie spada w trakcie jazdy); -1 = brak tankowania. */
+    static int rangeAtRefuel(Context c) {
+        if (app == null && c != null) app = c.getApplicationContext();
+        JSONArray lg = log();
+        if (lg.length() == 0) return -1;
+        JSONObject e = lg.optJSONObject(lg.length() - 1);
+        int r = e.optInt("range", -1);
+        if (r <= 0 && e.optInt("after") > 0) r = Math.round(e.optInt("after") * 100f / CanBus.consumption());
+        return r;
     }
 
     static JSONArray log() {

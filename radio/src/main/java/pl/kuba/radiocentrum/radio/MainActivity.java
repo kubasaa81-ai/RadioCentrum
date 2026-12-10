@@ -1163,7 +1163,7 @@ public class MainActivity extends Activity {
         //          | 7 od tankowania, 5 światła, 6 telefon
         String[] labels = {"Prędkość", "Temperatura", can ? "Obroty / bieg" : "Średnia",
                 can ? "Paliwo / zasięg" : "Kierunek / maks.", "Dystans / czas jazdy", "Światła", "Telefon",
-                "Od tankowania"};
+                "Od tankowania / zasięg"};
         int[][] rows = can ? new int[][]{{0, 1, 2}, {3, 4}, {7, 5, 6}} : new int[][]{{0, 1, 2}, {3, 4}, {5, 6}};
         dataVals = new TextView[labels.length];
         LinearLayout gridData = new LinearLayout(this);
@@ -1892,7 +1892,8 @@ public class MainActivity extends Activity {
         }
         if (dataVals[7] != null) {
             int ks = Paliwo.kmSinceRefuel(this);
-            dataVals[7].setText(ks < 0 ? "–" : ks + " km");
+            int ra = Paliwo.rangeAtRefuel(this);
+            dataVals[7].setText((ks < 0 ? "–" : ks + " km") + (ra > 0 ? " / " + ra + " km" : ""));
         }
         boolean on = LightSensor.isOn(this);
         dataVals[5].setText(on ? "💡 WŁ" : "wył.");
