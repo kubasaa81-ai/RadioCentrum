@@ -24,7 +24,9 @@ public class YanRadio extends AccessibilityService {
 
     static volatile YanRadio instance;
     /** Odczyt ostrzeżeń Yanosika do Pulpitu – na razie wyłączony (usługa służy tylko do dzielenia ekranu). */
-    static final boolean READ_YAN = false;
+    /** Czytaj ostrzeżenia Yanosika (do historii w dzienniku). Okienek nie pokazujemy – Yanosik ma swoje. */
+    static final boolean READ_YAN = true;
+    static final boolean YAN_POPUP = false;
     private final Handler h = new Handler(Looper.getMainLooper());
     private long lastScan;
     private String lastDump = "";
@@ -178,6 +180,10 @@ public class YanRadio extends AccessibilityService {
         alertKey = key;
         alertAt = now;
         recent.put(key, now);
+        if (!YAN_POPUP) {
+            AccWatch.log("⚠ Yanosik: " + (label.isEmpty() ? kindName(kind) : label) + " za " + distM + " m");
+            return;
+        }
         // Yanosik jest na ekranie – sam pokazuje i mówi; nie zasłaniamy go swoim okienkiem
         if (Boolean.TRUE.equals(yanOnTop())) {
             AccWatch.log("Yanosik na ekranie – ostrzeżenie bez okienka: " + (label.isEmpty() ? kind : label));
@@ -190,6 +196,10 @@ public class YanRadio extends AccessibilityService {
     private void gone() {
         alertKey = "";
         lastDistM = -1;
+    }
+
+    private static String kindName(String kind) {
+        return "police".equals(kind) ? "Policja" : "cam".equals(kind) ? "Fotoradar" : "Zagrożenie";
     }
 
     private static String kindOf(String low) {
