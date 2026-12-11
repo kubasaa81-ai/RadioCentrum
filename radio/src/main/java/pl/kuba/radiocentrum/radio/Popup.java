@@ -638,6 +638,7 @@ final class Popup {
                         pcm.length, android.media.AudioTrack.MODE_STATIC);
                 t.write(pcm, 0, pcm.length);
                 t.setStereoVolume(1f, 1f);
+                FmGuard.own();
                 t.play();
                 Thread.sleep(pcm.length * 1000L / (rate * 2) + 200);
                 t.release();

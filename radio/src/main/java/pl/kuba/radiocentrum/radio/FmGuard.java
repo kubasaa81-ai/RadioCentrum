@@ -8,7 +8,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.KeyEvent;
 
 import java.util.HashSet;
 import java.util.List;
@@ -27,7 +26,6 @@ final class FmGuard {
 
     private static final Handler h = new Handler(Looper.getMainLooper());
     private static final Pattern PIID = Pattern.compile("piid:(\\d+)");
-    private static final Pattern UID = Pattern.compile("u/pid:(\\d+)");
 
     private static Context app;
     private static AudioManager am;
@@ -36,6 +34,12 @@ final class FmGuard {
     private static final Set<Integer> intruders = new HashSet<>();
     private static boolean interrupted;
     private static long resumedAt;
+    private static volatile long ownAt;
+
+    /** Nasz własny dźwięk (głos biegów, piknięcie) – nie traktuj go jak komunikatu Yanosika. */
+    static void own() {
+        ownAt = SystemClock.elapsedRealtime();
+    }
 
     static void start(Context c) {
         if (app != null || Build.VERSION.SDK_INT < 26) return;
@@ -85,8 +89,7 @@ final class FmGuard {
                 int usage = c.getAudioAttributes() == null ? -1 : c.getAudioAttributes().getUsage();
                 who.append(usage).append(' ');
                 // nowy dźwięk, gdy przed chwilą grało radio → może je wyciszyć (nasze piknięcia/głos biegów pomijamy)
-                Matcher mu = UID.matcher(String.valueOf(c));
-                boolean mine = mu.find() && Integer.parseInt(mu.group(1)) == android.os.Process.myUid();
+                boolean mine = now - ownAt < 1500;
                 if (!mine && now - lastMusicAt < 3000) intruders.add(id);
             }
         }
@@ -115,16 +118,11 @@ final class FmGuard {
         long now = SystemClock.elapsedRealtime();
         if (now - resumedAt < 8000) return;
         resumedAt = now;
-        AccWatch.log("Radio: po komunikacie radio milczy – wznawiam (klawisz Play)");
-        try {
-            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
-            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
-        } catch (Exception ignored) {
-        }
-        h.postDelayed(FmGuard::relaunch, 2000);
+        AccWatch.log("Radio: po komunikacie radio milczy – wznawiam");
+        relaunch();
     };
 
-    /** Klawisz nie pomógł – uruchom radio FM i wróć tam, gdzie byłeś (Pulpit albo Yanosik). */
+    /** Uruchom radio FM i wróć tam, gdzie byłeś (Pulpit albo Yanosik). */
     private static void relaunch() {
         if (am.isMusicActive() || busy()) {
             AccWatch.log("Radio: gra dalej ✔");

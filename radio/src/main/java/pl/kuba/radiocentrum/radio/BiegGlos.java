@@ -163,6 +163,7 @@ final class BiegGlos {
                 }
                 t.write(d, 0, d.length);
                 t.setStereoVolume(1f, 1f);
+                FmGuard.own();
                 t.play();
                 // czekaj, aż naprawdę doodtwarza do końca (nie „na oko”) – wtedy nie ucina końcówki
                 long limit = System.currentTimeMillis() + frames * 1000L / sr + 2500;
