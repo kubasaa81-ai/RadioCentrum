@@ -66,37 +66,11 @@ final class FmGuard {
         public void run() {
             try {
                 if (am.isMusicActive()) lastMusicAt = SystemClock.elapsedRealtime();
-                loud();
             } catch (Exception ignored) {
             }
             h.postDelayed(this, 1000);
         }
     };
-
-    private static boolean loudLogged;
-
-    /** Yanosik mówi kanałem „powiadomienia” – trzymaj ten kanał na maksimum, żeby było go słychać jak głos biegów. */
-    private static void loud() {
-        if (!app.getSharedPreferences("rc", Context.MODE_PRIVATE).getBoolean("yanLoud", true)) return;
-        for (int st : new int[]{AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_RING}) {
-            try {
-                int max = am.getStreamMaxVolume(st);
-                int cur = am.getStreamVolume(st);
-                if (cur < max) {
-                    am.setStreamVolume(st, max, 0);
-                    if (!loudLogged) {
-                        loudLogged = true;
-                        AccWatch.log("Głośność komunikatów (kanał powiadomień) " + cur + " → " + max + " (maks.)");
-                    }
-                }
-            } catch (Exception e) { // np. tryb „Nie przeszkadzać” blokuje zmianę
-                if (!loudLogged) {
-                    loudLogged = true;
-                    AccWatch.log("Nie mogę podgłośnić komunikatów: " + e.getClass().getSimpleName());
-                }
-            }
-        }
-    }
 
     private static int piid(AudioPlaybackConfiguration c) {
         Matcher m = PIID.matcher(String.valueOf(c));
