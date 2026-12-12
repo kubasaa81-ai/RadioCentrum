@@ -130,14 +130,14 @@ final class FmGuard {
         }
         ComponentName cn = AutoStart.radioApp(app);
         if (cn == null) return;
+        // na ekranie był Pulpit → wróć na Pulpit; cokolwiek innego (zwykle Yanosik, bo to on mówił) → wróć do Yanosika
         final boolean onPulpit = MainActivity.pulpitOnTop();
-        final boolean onYan = Boolean.TRUE.equals(YanRadio.yanOnTop());
         if (MainActivity.inSplit()) return; // radio FM rozwaliłoby podzielony ekran
-        AccWatch.log("Radio: włączam radio FM ponownie" + (onYan ? " i wracam do Yanosika" : " i wracam na Pulpit"));
+        AccWatch.log("Radio: włączam radio FM ponownie i wracam " + (onPulpit ? "na Pulpit" : "do Yanosika"));
         if (!AutoStart.launch(app, cn)) return;
         h.postDelayed(() -> {
-            if (onYan && !onPulpit) YanRadio.launchNow(app);
-            else AutoStart.backToPulpit(app);
+            if (onPulpit) AutoStart.backToPulpit(app);
+            else YanRadio.launchNow(app);
         }, 2500);
     }
 }
