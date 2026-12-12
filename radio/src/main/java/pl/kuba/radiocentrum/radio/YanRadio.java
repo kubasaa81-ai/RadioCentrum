@@ -150,47 +150,35 @@ public class YanRadio extends AccessibilityService {
             AccWatch.log("[Yanosik] " + cut(dump, 400) + (ids.isEmpty() ? "" : "  ·  " + cut(ids, 300)));
         }
 
-        // odległość: „900 m”, „1,2 km” albo „900” + „m”
-        int distM = -1;
-        for (int i = 0; i < texts.size() && distM < 0; i++) {
-            String t = nz(texts.get(i));
-            if (t.matches("(?i)\\d+([.,]\\d+)?\\s?(m|km)")) distM = dist(t);
-            else if (t.matches("\\d+([.,]\\d+)?") && i + 1 < texts.size()
-                    && nz(texts.get(i + 1)).matches("(?i)m|km")) distM = dist(t + " " + nz(texts.get(i + 1)));
-        }
-        if (distM < 0) {
+        // Prawdziwe ostrzeżenia Yanosika to okienka „overlayInform…” / „overlayUndercover…”.
+        // Stały mały widżet „overlayNearest…” (najbliższy punkt + prędkość) pomijamy.
+        boolean inform = ids.contains("overlayInform") || ids.contains("Undercover");
+        if (!inform) {
             gone();
             return;
         }
-        String all = (dump + " " + ids).toLowerCase(Locale.ROOT);
-        String kind = kindOf(all);
-        String label = labelOf(all);
-        // nowe ostrzeżenie: inny rodzaj albo skok odległości w górę (następny punkt)
-        String key = kind + "|" + label;
-        boolean jump = lastDistM >= 0 && distM > lastDistM + 1000; // wyraźnie następny punkt
-        lastDistM = distM;
-        long now = System.currentTimeMillis();
-        if (key.equals(alertKey) && (!jump || now - alertAt < 60000)) return;
-        // to samo ostrzeżenie co niedawno – nie powtarzaj przez 3 min
-        Long was = recent.get(key);
-        if (was != null && now - was < 180000 && !jump) {
-            alertKey = key;
-            return;
+        int distM = -1;
+        List<String> info = new ArrayList<>();
+        for (int i = 0; i < texts.size(); i++) {
+            String t = nz(texts.get(i));
+            if (distM < 0 && t.matches("(?i)\\d+([.,]\\d+)?\\s?(m|km)")) distM = dist(t);
+            else if (!t.matches("[\\d\\s.,]*") && !t.matches("(?i)m|km")) info.add(t);
         }
+        String all = (dump + " " + ids).toLowerCase(Locale.ROOT);
+        String label = ids.contains("Undercover") ? "Nieoznakowany radiowóz" : labelOf(all);
+        if (label.isEmpty()) label = "Ostrzeżenie (Yanosik pokazał tylko ikonę)";
+        String details = android.text.TextUtils.join(", ", info);
+        String key = label + "|" + details;
+        long now = System.currentTimeMillis();
+        Long was = recent.get(key);
+        if (key.equals(alertKey) || (was != null && now - was < 180000)) return; // to samo – nie powtarzaj przez 3 min
         alertKey = key;
         alertAt = now;
         recent.put(key, now);
-        if (!YAN_POPUP) {
-            AccWatch.log("⚠ Yanosik: " + (label.isEmpty() ? kindName(kind) : label) + " za " + distM + " m");
-            return;
-        }
-        // Yanosik jest na ekranie – sam pokazuje i mówi; nie zasłaniamy go swoim okienkiem
-        if (Boolean.TRUE.equals(yanOnTop())) {
-            AccWatch.log("Yanosik na ekranie – ostrzeżenie bez okienka: " + (label.isEmpty() ? kind : label));
-            return;
-        }
-        AccWatch.log("➡ Pulpit: " + (label.isEmpty() ? kind : label) + " za " + distM + " m");
-        Popup.showAlert(this, kind, all, distM, label);
+        String where = distM < 0 ? "" : distM >= 1000
+                ? String.format(Locale.US, " za %.1f km", distM / 1000.0).replace(".0 km", " km") : " za " + distM + " m";
+        AccWatch.log("⚠ Yanosik: " + label + (details.isEmpty() ? "" : " – " + details) + where);
+        if (YAN_POPUP && !Boolean.TRUE.equals(yanOnTop())) Popup.showAlert(this, kindOf(all), all, distM, label);
     }
 
     private void gone() {
@@ -203,7 +191,7 @@ public class YanRadio extends AccessibilityService {
     }
 
     private static String kindOf(String low) {
-        if (low.matches("(?s).*(policj|kontrol|patrol|radiow|nieoznak|inspekc|itd).*")) return "police";
+        if (low.matches("(?s).*(policj|kontrol|patrol|radiow|nieoznak|undercover|inspekc|itd).*")) return "police";
         if (low.matches("(?s).*(fotoradar|radar|odcink|pomiar|kamer).*")) return "cam";
         return "danger";
     }
@@ -211,7 +199,8 @@ public class YanRadio extends AccessibilityService {
     /** Napis z Yanosika, jeśli podał rodzaj słowami; pusty = napis dobierze Pulpit po rodzaju. */
     private static String labelOf(String low) {
         String[][] w = {
-                {"odcinkow", "Odcinkowy pomiar"}, {"fotoradar", "Fotoradar"}, {"nieoznak", "Nieoznakowana policja"},
+                {"odcinkow", "Odcinkowy pomiar"}, {"czerwon", "Kamera na światłach"}, {"światł", "Kamera na światłach"},
+                {"fotoradar", "Fotoradar"}, {"nieoznak", "Nieoznakowana policja"},
                 {"kontrol", "Kontrola prędkości"}, {"inspekc", "Inspekcja"}, {"wypad", "Wypadek"},
                 {"robot", "Roboty drogowe"}, {"prace drog", "Roboty drogowe"}, {"korek", "Korek"},
                 {"utrudn", "Utrudnienie"}, {"zatrzyman", "Zatrzymany pojazd"}, {"zwierz", "Zwierzę na drodze"},

@@ -133,11 +133,19 @@ final class FmGuard {
         // na ekranie był Pulpit → wróć na Pulpit; cokolwiek innego (zwykle Yanosik, bo to on mówił) → wróć do Yanosika
         final boolean onPulpit = MainActivity.pulpitOnTop();
         if (MainActivity.inSplit()) return; // radio FM rozwaliłoby podzielony ekran
+        final boolean hadYan = !YanRadio.windows(YanRadio.instance, true).isEmpty();
         AccWatch.log("Radio: włączam radio FM ponownie i wracam " + (onPulpit ? "na Pulpit" : "do Yanosika"));
         if (!AutoStart.launch(app, cn)) return;
         h.postDelayed(() -> {
             if (onPulpit) AutoStart.backToPulpit(app);
             else YanRadio.launchNow(app);
         }, 2500);
+        // radio potrafi przy włączaniu FM zamknąć Yanosika – wtedy włącz go znowu (i wróć na Pulpit)
+        h.postDelayed(() -> {
+            if (!hadYan || YanRadio.instance == null || !YanRadio.windows(YanRadio.instance, true).isEmpty()) return;
+            AccWatch.log("Radio zamknęło Yanosika przy włączaniu FM – włączam go ponownie");
+            YanRadio.launchNow(app);
+            if (onPulpit) h.postDelayed(() -> AutoStart.backToPulpit(app), 9000);
+        }, 5000);
     }
 }
