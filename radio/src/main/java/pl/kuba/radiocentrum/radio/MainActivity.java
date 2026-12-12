@@ -1877,7 +1877,7 @@ public class MainActivity extends Activity {
         double tc = Pogoda.tempC;
         dataVals[1].setTextColor(Double.isNaN(tc) ? Ui.WHITE : tc <= 3 ? 0xFF81D4FA : tc >= 28 ? 0xFFFFAB40 : Ui.WHITE);
         double km = Fotoradary.tripM / 1000.0;
-        long min = Fotoradary.movingMs / 60000;
+        long min = Fotoradary.tripMs() / 60000; // razem z postojami na światłach i w korkach
         dataVals[4].setText((km < 10 ? String.format(Locale.US, "%.1f km", km) : Math.round(km) + " km") + " / "
                 + (min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min"));
         double hrs = Fotoradary.movingMs / 3600000.0;

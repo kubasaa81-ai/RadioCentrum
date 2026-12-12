@@ -345,7 +345,7 @@ final class Auto {
             // trwająca trasa (widać na telefonie na bieżąco)
             if (runSince != 0 && Fotoradary.tripM >= 100) {
                 m.put("tripNowKm", Math.round(Fotoradary.tripM / 100.0) / 10.0);
-                m.put("tripNowMin", Math.round(Fotoradary.movingMs / 60000.0));
+                m.put("tripNowMin", Math.round(Fotoradary.tripMs() / 60000.0));
             }
             // trwający postój na pracującym silniku (widać na telefonie na bieżąco)
             if (idleSince != 0 && runSince != 0) {
@@ -412,7 +412,7 @@ final class Auto {
                 if (e != null && e.optLong("end") >= cut) out.put(e);
             }
             out.put(J.obj("start", start, "end", end, "km", Math.round(km * 10) / 10.0,
-                    "min", Math.round(Fotoradary.movingMs / 60000.0), "max", Fotoradary.maxKmh));
+                    "min", Math.round((end - start) / 60000.0), "max", Fotoradary.maxKmh));
             p.edit().putString("trips", out.toString()).apply();
         } catch (Exception ignored) {
         }

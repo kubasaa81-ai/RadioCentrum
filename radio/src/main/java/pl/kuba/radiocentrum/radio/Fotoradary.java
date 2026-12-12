@@ -66,6 +66,14 @@ final class Fotoradary {
     /** Kiedy zaczęła się obecna trasa (zegar ścienny). */
     static volatile long tripStart;
 
+    /** Czas trasy razem z postojami (światła, korki): od startu trasy do teraz; zapasowo sam czas ruchu. */
+    static long tripMs() {
+        long now = System.currentTimeMillis();
+        long st = tripStart;
+        if (st <= 0 || st > now || now - st > 24L * 3600 * 1000) return movingMs;
+        return Math.max(movingMs, now - st);
+    }
+
     /** Trasa trzymana na stałe – nie znika, gdy system zamknie aplikację w tle. */
     static void loadTrip(Context c) {
         if (tripCtx != null) return; // już wczytana
