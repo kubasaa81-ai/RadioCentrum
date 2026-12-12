@@ -66,11 +66,45 @@ final class FmGuard {
         public void run() {
             try {
                 if (am.isMusicActive()) lastMusicAt = SystemClock.elapsedRealtime();
+                alarmLoud();
             } catch (Exception ignored) {
             }
             h.postDelayed(this, 1000);
         }
     };
+
+    /**
+     * Yanosik ustawiony na kanał „Alarmy” → trzymaj sam kanał alarmów na maksimum.
+     * Bezpiecznie: jeśli w tym radiu alarm jest połączony z głośnością muzyki (jak powiadomienia),
+     * od razu cofamy zmianę i więcej nie próbujemy – radio nie zagra na maksa.
+     */
+    private static void alarmLoud() {
+        android.content.SharedPreferences sp = app.getSharedPreferences("rc", Context.MODE_PRIVATE);
+        if (!sp.getBoolean("alarmLoud", true)) return;
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        int cur = am.getStreamVolume(AudioManager.STREAM_ALARM);
+        if (cur >= max) return;
+        int music = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        try {
+            am.setStreamVolume(AudioManager.STREAM_ALARM, max, 0);
+        } catch (Exception e) {
+            sp.edit().putBoolean("alarmLoud", false).apply();
+            AccWatch.log("Głośność alarmów: nie da się zmienić (" + e.getClass().getSimpleName() + ")");
+            return;
+        }
+        int musicNow = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (musicNow != music) { // alarm = ta sama głośność co radio → cofnij i nie ruszaj więcej
+            try {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, music, 0);
+                am.setStreamVolume(AudioManager.STREAM_ALARM, cur, 0);
+            } catch (Exception ignored) {
+            }
+            sp.edit().putBoolean("alarmLoud", false).apply();
+            AccWatch.log("Głośność alarmów jest w tym radiu połączona z głośnością radia – cofnięte, nie podgłaśniam");
+            return;
+        }
+        AccWatch.log("Głośność alarmów " + cur + " → " + max + " (maks.), radio bez zmian (" + music + ")");
+    }
 
     private static int piid(AudioPlaybackConfiguration c) {
         Matcher m = PIID.matcher(String.valueOf(c));
