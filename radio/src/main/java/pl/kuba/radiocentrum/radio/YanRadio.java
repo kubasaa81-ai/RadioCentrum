@@ -166,12 +166,16 @@ public class YanRadio extends AccessibilityService {
         }
         String all = (dump + " " + ids).toLowerCase(Locale.ROOT);
         String label = ids.contains("Undercover") ? "Nieoznakowany radiowóz" : labelOf(all);
-        if (label.isEmpty()) label = "Ostrzeżenie (Yanosik pokazał tylko ikonę)";
+        boolean iconOnly = label.isEmpty();
+        if (iconOnly) label = ids.contains("SpeedLimit") ? "Ostrzeżenie z ograniczeniem prędkości (np. fotoradar/kontrola)"
+                : ids.contains("InformConfirm") ? "Ostrzeżenie do potwierdzenia (Yanosik pyta, czy nadal jest)"
+                : "Ostrzeżenie (Yanosik pokazał tylko ikonę)";
         String details = android.text.TextUtils.join(", ", info);
         String key = label + "|" + details;
         long now = System.currentTimeMillis();
         Long was = recent.get(key);
-        if (key.equals(alertKey) || (was != null && now - was < 180000)) return; // to samo – nie powtarzaj przez 3 min
+        // to samo ostrzeżenie – nie powtarzaj (z napisem przez 3 min, same ikony tylko przez 40 s)
+        if (was != null && now - was < (iconOnly ? 40000 : 180000)) return;
         alertKey = key;
         alertAt = now;
         recent.put(key, now);
