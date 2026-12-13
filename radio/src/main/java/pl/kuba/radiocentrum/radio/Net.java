@@ -28,6 +28,9 @@ final class Net {
     static volatile boolean wifi;
     static volatile String ssid = "";
     static volatile long checkedAt;
+    /** Zmierzona prędkość pobierania (Mb/s); -1 = jeszcze nie mierzono. */
+    static volatile double speedMbps = -1;
+    static volatile long speedAt;
 
     private static Context app;
     private static final Handler h = new Handler(Looper.getMainLooper());
@@ -96,6 +99,13 @@ final class Net {
                 Boolean before = online;
                 online = ok;
                 checkedAt = System.currentTimeMillis();
+                boolean fresh = announce;
+                if (ok && (fresh || System.currentTimeMillis() - speedAt > 10 * 60000L)) {
+                    double sp = speedTest();
+                    speedAt = System.currentTimeMillis();
+                    speedMbps = sp;
+                    h.post(Store::changed);
+                } else if (!ok) speedMbps = -1;
                 boolean say = announce || before == null || before != ok;
                 announce = false;
                 if (say) h.post(() -> changed(before, ok));
@@ -141,6 +151,38 @@ final class Net {
         }
     }
 
+    /** Krótki test: pobiera ok. 0,5 MB i liczy Mb/s (co 10 min ≈ 3 MB na godzinę z pakietu LTE). */
+    private static double speedTest() {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL("https://speed.cloudflare.com/__down?bytes=500000").openConnection();
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(10000);
+            c.setUseCaches(false);
+            java.io.InputStream in = c.getInputStream();
+            byte[] buf = new byte[16384];
+            long t0 = System.nanoTime(), n = 0;
+            int r;
+            while ((r = in.read(buf)) > 0) {
+                n += r;
+                if (System.nanoTime() - t0 > 12_000_000_000L) break;
+            }
+            in.close();
+            double sec = (System.nanoTime() - t0) / 1e9;
+            return n < 50000 || sec <= 0 ? -1 : n * 8 / sec / 1e6;
+        } catch (Exception e) {
+            return -1;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    static String speedText() {
+        double s = speedMbps;
+        if (s < 0) return "";
+        return " · ↓ " + (s >= 10 ? String.valueOf(Math.round(s)) : String.format(java.util.Locale.US, "%.1f", s)) + " Mb/s";
+    }
+
     private static boolean reach(String url) {
         HttpURLConnection c = null;
         try {
@@ -163,7 +205,7 @@ final class Net {
         if (!wifi && !Boolean.TRUE.equals(online)) return "📶 Wi-Fi: brak połączenia";
         String w = wifi ? "Wi-Fi" + (ssid.isEmpty() ? "" : " „" + ssid + "”") : "Sieć";
         return online == null ? "🌐 " + w + " – sprawdzam internet…"
-                : online ? "🌐 " + w + " – internet jest" : "❌ " + w + " – BRAK internetu";
+                : online ? "🌐 " + w + " – internet jest" + speedText() : "❌ " + w + " – BRAK internetu";
     }
 
     static int shortColor() {
@@ -173,7 +215,7 @@ final class Net {
     /** Linijka do Ustawień. */
     static String info() {
         String w = wifi ? "Wi-Fi" + (ssid.isEmpty() ? "" : " „" + ssid + "”") : "Wi-Fi: nie połączone";
-        String s = online == null ? "sprawdzam…" : online ? "✅ internet jest" : "❌ BRAK internetu";
+        String s = online == null ? "sprawdzam…" : online ? "✅ internet jest" + speedText() : "❌ BRAK internetu";
         long ago = checkedAt == 0 ? -1 : (System.currentTimeMillis() - checkedAt) / 1000;
         return "Internet: " + w + " – " + s + (ago >= 0 ? " (sprawdzono " + ago + " s temu)" : "");
     }
