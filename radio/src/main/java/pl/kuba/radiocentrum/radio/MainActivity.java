@@ -1152,8 +1152,10 @@ public class MainActivity extends Activity {
         LinearLayout clockRow = new LinearLayout(this);
         clockRow.setOrientation(LinearLayout.HORIZONTAL);
         clockRow.setGravity(Gravity.CENTER);
-        arrowL = Ui.text(this, "⬅", 40, 0xFF7CB342, true);
-        arrowR = Ui.text(this, "➡", 40, 0xFF7CB342, true);
+        // ta sama strzałka po obu stronach (lewa = odbita), żeby obie były identyczne i duże
+        arrowL = Ui.text(this, "➡", 60, 0xFF7CB342, true);
+        arrowR = Ui.text(this, "➡", 60, 0xFF7CB342, true);
+        arrowL.setScaleX(-1f);
         arrowL.setVisibility(View.INVISIBLE);
         arrowR.setVisibility(View.INVISIBLE);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
