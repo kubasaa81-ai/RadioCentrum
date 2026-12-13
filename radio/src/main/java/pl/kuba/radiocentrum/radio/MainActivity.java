@@ -1148,7 +1148,21 @@ public class MainActivity extends Activity {
         clock.setTextColor(Ui.WHITE);
         clock.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         clock.setGravity(Gravity.CENTER);
-        left.addView(clock);
+        // zegar ze strzałkami kierunkowskazów po bokach (migają razem z kierunkowskazem z CAN)
+        LinearLayout clockRow = new LinearLayout(this);
+        clockRow.setOrientation(LinearLayout.HORIZONTAL);
+        clockRow.setGravity(Gravity.CENTER);
+        arrowL = Ui.text(this, "⬅", 40, 0xFF7CB342, true);
+        arrowR = Ui.text(this, "➡", 40, 0xFF7CB342, true);
+        arrowL.setVisibility(View.INVISIBLE);
+        arrowR.setVisibility(View.INVISIBLE);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.setMargins(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
+        clockRow.addView(arrowL, alp);
+        clockRow.addView(clock);
+        clockRow.addView(arrowR, new LinearLayout.LayoutParams(alp));
+        left.addView(clockRow);
         android.widget.TextClock date = new android.widget.TextClock(this);
         date.setFormat24Hour("EEEE, d MMMM");
         date.setFormat12Hour("EEEE, d MMMM");
@@ -1922,6 +1936,15 @@ public class MainActivity extends Activity {
 
     /** Ostatni Pulpit (także wstrzymany – np. gdy po prawej jest lista aplikacji) i jego stan podziału ekranu. */
     private static volatile MainActivity last;
+    private TextView arrowL, arrowR;
+
+    /** Kierunkowskazy z CAN → strzałki przy zegarze na Pulpicie. */
+    static void blink(boolean l, boolean r) {
+        MainActivity a = last;
+        if (a == null || a.arrowL == null) return;
+        a.arrowL.setVisibility(l ? View.VISIBLE : View.INVISIBLE);
+        a.arrowR.setVisibility(r ? View.VISIBLE : View.INVISIBLE);
+    }
     private static volatile boolean splitFlag;
 
     static boolean inSplit() {

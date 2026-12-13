@@ -287,6 +287,10 @@ final class Popup {
                 icon = "🔋";
                 label = "batt_low".equals(kind) ? "SŁABE ŁADOWANIE AKUMULATORA" : "ZA WYSOKIE NAPIĘCIE ŁADOWANIA";
                 accent = Ui.RED;
+            } else if ("blinker".equals(kind)) {
+                icon = "lewy".equals(text) ? "⬅" : "➡";
+                label = "WYŁĄCZ KIERUNKOWSKAZ (" + text.toUpperCase(java.util.Locale.ROOT) + ")";
+                accent = 0xFF7CB342;
             } else if ("hand".equals(kind)) {
                 icon = "🅿";
                 label = "ZACIĄGNIĘTY RĘCZNY!";
@@ -324,22 +328,23 @@ final class Popup {
                 label = wazeLabel.trim().toUpperCase(java.util.Locale.ROOT); // dokładnie to, co napisał Waze
             }
             boolean road = !"hand".equals(kind) && !kind.startsWith("batt") && !"ice".equals(kind) && !"shift".equals(kind)
-                    && !"belt".equals(kind);
+                    && !"belt".equals(kind) && !"blinker".equals(kind);
             int lim = road ? limitFrom(low) : 0;
             if (lim <= 0 && "cam".equals(kind) && Fotoradary.nearestM >= 0 && Fotoradary.nearestM < 1500) {
                 lim = Fotoradary.nearestLim;
             }
             int speed = kind.startsWith("batt") || "ice".equals(kind) || "shift".equals(kind) || "belt".equals(kind)
-                    ? 0 : Math.max(0, Auto.speed());
+                    || "blinker".equals(kind) ? 0 : Math.max(0, Auto.speed());
 
             // Pulpit na ekranie: podpowiedź biegu i ostrzeżenia Yanosika w polu pod kafelkami
             Sink sk = sink;
             boolean dash = sh != null || "police".equals(kind) || "cam".equals(kind) || "danger".equals(kind)
-                    || "ice".equals(kind) || "info".equals(kind);
+                    || "ice".equals(kind) || "info".equals(kind) || "blinker".equals(kind);
             if (dash && sk != null) {
                 String sub;
                 if (sh != null) sub = "jedziesz na " + sh[2] + " · " + sh[3] + " obr/min";
                 else if ("ice".equals(kind)) sub = "Na zewnątrz " + text + " – na mostach i w cieniu może być ślisko";
+                else if ("blinker".equals(kind)) sub = "miga od ponad 20 s – może został włączony po zmianie pasa";
                 else {
                     StringBuilder b = new StringBuilder();
                     if (distM > 0) b.append(distM >= 1000

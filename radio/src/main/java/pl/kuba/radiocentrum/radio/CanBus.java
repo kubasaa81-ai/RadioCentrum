@@ -348,6 +348,43 @@ final class CanBus {
     private static int hbCount;
     private static boolean hbWarned;
 
+    // ---------------------------------------------------------------- kierunkowskazy
+
+    /** Kierunkowskaz teraz zapalony (miga – zmienia się co 0,4 s). */
+    static volatile boolean blinkL, blinkR;
+    private static long blinkLastOn, blinkSince, blinkWarnAt;
+    private static int blinkSide; // -1 lewy, 1 prawy
+
+    private static final Runnable blinkOff = () -> {
+        blinkL = blinkR = false;
+        blinkSince = 0;
+        MainActivity.blink(false, false);
+        Popup.hideAlertIf("blinker");
+    };
+
+    private static void blinker(boolean l, boolean r) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        blinkL = l;
+        blinkR = r;
+        MainActivity.blink(l, r);
+        if (l || r) {
+            int side = l && r ? 0 : l ? -1 : 1;
+            if (blinkSince == 0 || now - blinkLastOn > 1500 || side != blinkSide) blinkSince = now;
+            blinkSide = side;
+            blinkLastOn = now;
+        }
+        h.removeCallbacks(blinkOff);
+        h.postDelayed(blinkOff, 1500); // brak kolejnego mignięcia = wyłączony
+        // zapomniany kierunkowskaz: miga > 20 s przy ≥ 50 km/h (nie awaryjne – oba naraz to światła awaryjne)
+        if (blinkSide != 0 && blinkSince > 0 && now - blinkSince > 20000 && Auto.speed() >= 50
+                && now - blinkWarnAt > 30000 && app != null) {
+            blinkWarnAt = now;
+            AccWatch.log("Kierunkowskaz " + (blinkSide < 0 ? "lewy" : "prawy") + " miga od " + (now - blinkSince) / 1000
+                    + " s przy " + Auto.speed() + " km/h – przypominam");
+            Popup.showAlert(app, "blinker", blinkSide < 0 ? "lewy" : "prawy", -1);
+        }
+    }
+
     /** Pasażer bez pasa: świeci lampka pasów, a pas kierowcy jest zapięty → to pas pasażera. */
     static boolean passengerUnbelted() {
         return Boolean.TRUE.equals(beltOff) && !Boolean.FALSE.equals(driverBelt);
@@ -416,6 +453,12 @@ final class CanBus {
                     changedLast.put(key, hx);
                 }
             }
+        }
+        if (cmd == 0x7D && f.length >= 6 && (f[2] & 0xff) == 0x02 && (f[3] & 0xff) == 0x01) {
+            // sprawdzone w aucie: miga co 0,4 s – bit 0x10 = lewy, bit 0x08 = prawy kierunkowskaz
+            final boolean l = (f[4] & 0x10) != 0, r = (f[4] & 0x08) != 0;
+            h.post(() -> blinker(l, r));
+            return;
         }
         if (cmd == 0x7D && f.length >= 6 && (f[2] & 0xff) == 0x02 && (f[3] & 0xff) == 0x06) {
             // sprawdzone w aucie: 0x7D/06 bit 0x20 = 1 → pas KIEROWCY zapięty
