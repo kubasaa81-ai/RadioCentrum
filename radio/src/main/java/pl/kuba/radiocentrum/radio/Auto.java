@@ -400,8 +400,7 @@ final class Auto {
         double km = Fotoradary.tripM / 1000.0;
         if (km < 0.3) return; // samo przestawienie auta – pomijamy
         long end = System.currentTimeMillis();
-        long start = Fotoradary.tripStart > 0 && Fotoradary.tripStart < end ? Fotoradary.tripStart
-                : end - Fotoradary.movingMs;
+        long start = end - Fotoradary.tripMs(); // zegar ścienny radia po starcie bywa zły – liczymy wstecz od teraz
         try {
             SharedPreferences p = c.getSharedPreferences("rc_auto", Context.MODE_PRIVATE);
             org.json.JSONArray a = new org.json.JSONArray(p.getString("trips", "[]"));

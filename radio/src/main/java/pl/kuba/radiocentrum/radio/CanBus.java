@@ -539,12 +539,16 @@ final class CanBus {
         int updKm = sp.getInt("updKm", bKm);
         if (km - updKm < 100) return; // co 100 km
         int dKm = km - bKm, dF = bFuel - fuel;
+        if (dKm < 300) { // wskaźnik po tankowaniu „stoi” – za wcześnie na wiarygodny wynik
+            sp.edit().putInt("updKm", km).apply();
+            return;
+        }
         SharedPreferences.Editor e = sp.edit().putInt("updKm", km);
         if (dF >= 1) {
             float c = dF * 100f / dKm;
             if (c > 3 && c < 20) {
                 float prev = sp.getFloat("consPrev", 0);
-                float w = Math.min(1f, dKm / 100f);
+                float w = Math.min(1f, dKm / 600f);
                 e.putFloat("cons", prev > 0 ? prev * (1 - w) + c * w : c);
             }
         }
@@ -552,14 +556,33 @@ final class CanBus {
     }
 
     /** Średnie spalanie l/100 km: wyliczone z jazdy albo domyślne 7,5. */
+    /**
+     * Średnie spalanie (l/100 km). Najpewniejsze: z tankowań „do pełna” (ile ubyło między tankowaniami / km)
+     * – średnia z ostatnich 3. Zapasowo: wyuczone z ubytku w baku, ale dopiero po 300 km od tankowania
+     * (zaraz po zatankowaniu wskaźnik długo stoi na „pełnym” i spalanie wychodziło za małe, np. 5 l → zasięg 1100 km).
+     */
     static float consumption() {
         if (app == null) return 7.5f;
+        Paliwo.init(app);
+        fixOldCons();
+        float fromLog = Paliwo.consFromLog();
+        if (fromLog > 0) return fromLog;
         float c = p().getFloat("cons", 0);
         return c > 0 ? c : 7.5f;
     }
 
     static boolean consLearned() {
-        return app != null && p().getFloat("cons", 0) > 0;
+        if (app != null) Paliwo.init(app);
+        return app != null && (Paliwo.consFromLog() > 0 || p().getFloat("cons", 0) > 0);
+    }
+
+    /** Raz: skasuj spalanie wyuczone starym sposobem (za niskie po zmianie na 100 km). */
+    private static void fixOldCons() {
+        SharedPreferences sp = p();
+        if (sp.getInt("consVer", 0) >= 2) return;
+        sp.edit().remove("cons").remove("consPrev").putInt("consVer", 2)
+                .putInt("updKm", sp.getInt("baseKm", 0)).apply();
+        Paliwo.dropLastRange(); // zasięg z ostatniego tankowania policz od nowa, już z poprawnym spalaniem
     }
 
     static boolean fresh() {

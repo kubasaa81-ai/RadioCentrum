@@ -60,18 +60,25 @@ final class Fotoradary {
         movingMs = 0;
         maxKmh = 0;
         tripStart = System.currentTimeMillis();
+        tripStartEl = android.os.SystemClock.elapsedRealtime();
         saveTrip(true);
     }
+
+    /**
+     * Start trasy wg zegara od włączenia radia (nie zegara ściennego – radio po starcie ma zły czas,
+     * np. 02:00, i dopiero potem go poprawia, przez co „czas jazdy” wychodził np. 8 h 38 min).
+     */
+    static volatile long tripStartEl;
 
     /** Kiedy zaczęła się obecna trasa (zegar ścienny). */
     static volatile long tripStart;
 
     /** Czas trasy razem z postojami (światła, korki): od startu trasy do teraz; zapasowo sam czas ruchu. */
     static long tripMs() {
-        long now = System.currentTimeMillis();
-        long st = tripStart;
-        if (st <= 0 || st > now || now - st > 24L * 3600 * 1000) return movingMs;
-        return Math.max(movingMs, now - st);
+        long el = android.os.SystemClock.elapsedRealtime();
+        long st = tripStartEl;
+        if (st <= 0 || st > el || el - st > 24L * 3600 * 1000) return movingMs; // np. po restarcie radia
+        return Math.max(movingMs, el - st);
     }
 
     /** Trasa trzymana na stałe – nie znika, gdy system zamknie aplikację w tle. */
@@ -83,6 +90,7 @@ final class Fotoradary {
         movingMs = p.getLong("ms", 0);
         maxKmh = p.getInt("max", 0);
         tripStart = p.getLong("st", 0);
+        tripStartEl = p.getLong("ste", 0);
     }
 
     static void saveTrip(boolean now) {
@@ -92,7 +100,7 @@ final class Fotoradary {
         tripSavedAt = t;
         tripCtx.getSharedPreferences("rc_trip", Context.MODE_PRIVATE).edit()
                 .putFloat("m", (float) tripM).putLong("ms", movingMs).putInt("max", maxKmh)
-                .putLong("st", tripStart).apply();
+                .putLong("st", tripStart).putLong("ste", tripStartEl).apply();
     }
 
     private static final Set<Long> alerted = new HashSet<>();

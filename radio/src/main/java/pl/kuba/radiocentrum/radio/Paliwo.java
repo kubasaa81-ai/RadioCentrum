@@ -154,6 +154,36 @@ final class Paliwo {
         return at <= 0 || now < at ? -1 : now - at;
     }
 
+    static void init(Context c) {
+        if (app == null && c != null) app = c.getApplicationContext();
+    }
+
+    static void dropLastRange() {
+        if (app == null) return;
+        JSONArray lg = log();
+        if (lg.length() == 0) return;
+        lg.optJSONObject(lg.length() - 1).remove("range");
+        p().edit().putString("log", lg.toString()).apply();
+    }
+
+    /** Średnie spalanie z ostatnich (do 3) tankowań, z odcinków ≥ 150 km; 0 = brak danych. */
+    static float consFromLog() {
+        if (app == null) return 0;
+        JSONArray lg = log();
+        float sum = 0;
+        int n = 0;
+        for (int i = lg.length() - 1; i >= 0 && n < 3; i--) {
+            JSONObject e = lg.optJSONObject(i);
+            if (e == null) continue;
+            double c = e.optDouble("cons", 0);
+            if (c >= 4 && c <= 15 && i > 0 && e.optInt("km") - lg.optJSONObject(i - 1).optInt("km") >= 150) {
+                sum += c;
+                n++;
+            }
+        }
+        return n == 0 ? 0 : sum / n;
+    }
+
     /** Zasięg zapamiętany przy ostatnim tankowaniu (nie spada w trakcie jazdy); -1 = brak tankowania. */
     static int rangeAtRefuel(Context c) {
         if (app == null && c != null) app = c.getApplicationContext();
@@ -161,7 +191,14 @@ final class Paliwo {
         if (lg.length() == 0) return -1;
         JSONObject e = lg.optJSONObject(lg.length() - 1);
         int r = e.optInt("range", -1);
-        if (r <= 0 && e.optInt("after") > 0) r = Math.round(e.optInt("after") * 100f / CanBus.consumption());
+        if (r <= 0 && e.optInt("after") > 0) {
+            r = Math.round(e.optInt("after") * 100f / CanBus.consumption());
+            try { // zapisz raz – dalej się nie zmienia aż do następnego tankowania
+                e.put("range", r);
+                p().edit().putString("log", lg.toString()).apply();
+            } catch (Exception ignored) {
+            }
+        }
         return r;
     }
 
