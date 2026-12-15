@@ -35,6 +35,7 @@ final class FmGuard {
     private static boolean interrupted;
     private static long resumedAt;
     private static volatile long ownAt;
+    private static volatile String lastMedia = "";
 
     /** Nasz własny dźwięk (głos biegów, piknięcie) – nie traktuj go jak komunikatu Yanosika. */
     static void own() {
@@ -66,6 +67,9 @@ final class FmGuard {
         public void run() {
             try {
                 if (am.isMusicActive()) lastMusicAt = SystemClock.elapsedRealtime();
+                // które źródło gra (ustawienie systemu radia): pilnujemy tylko radia FM, nie YouTube itp.
+                String mp = android.provider.Settings.System.getString(app.getContentResolver(), "mediaPkgName");
+                if (mp != null && !mp.isEmpty() && !"null".equals(mp)) lastMedia = mp;
                 alarmLoud();
             } catch (Exception ignored) {
             }
@@ -124,6 +128,9 @@ final class FmGuard {
                 who.append(usage).append(' ');
                 // nowy dźwięk, gdy przed chwilą grało radio → może je wyciszyć (nasze piknięcia/głos biegów pomijamy)
                 boolean mine = now - ownAt < 1500;
+                // zwykłe odtwarzanie (YouTube, muzyka, reklamy) to nie komunikat – pomijamy
+                if (usage == android.media.AudioAttributes.USAGE_MEDIA || usage == android.media.AudioAttributes.USAGE_GAME
+                        || usage == android.media.AudioAttributes.USAGE_UNKNOWN) mine = true;
                 if (!mine && now - lastMusicAt < 3000) intruders.add(id);
             }
         }
@@ -149,6 +156,10 @@ final class FmGuard {
 
     private static final Runnable check = () -> {
         if (am.isMusicActive() || busy() || !intruders.isEmpty()) return;
+        if (!lastMedia.contains("fmradio")) {
+            AccWatch.log("Radio: po komunikacie cisza, ale grało „" + lastMedia + "”, nie radio FM – nie przełączam");
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         if (now - resumedAt < 8000) return;
         resumedAt = now;
