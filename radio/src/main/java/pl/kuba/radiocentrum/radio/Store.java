@@ -26,6 +26,10 @@ final class Store {
     static final List<JSONObject> notifs = new ArrayList<>();
     static String phoneName = "";
     static String linkKind = null; // null = brak połączenia
+    /** Telefon ogłosił się w Wi-Fi radia (ostatni sygnał). */
+    static volatile long wifiSeenAt;
+    /** Bluetooth telefonu połączony z radiem (wg telefonu). */
+    static volatile boolean phoneBt;
     static int phoneBat = -1;
     static boolean phoneChg;
 

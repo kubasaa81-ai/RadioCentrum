@@ -260,6 +260,7 @@ public class RadioService extends Service implements Link.Handler {
                     DatagramPacket pk = new DatagramPacket(buf, buf.length);
                     ds.receive(pk);
                     String s = new String(pk.getData(), 0, pk.getLength(), java.nio.charset.StandardCharsets.UTF_8);
+                    if (s.startsWith("RADIOCENTRUM")) Store.wifiSeenAt = System.currentTimeMillis();
                     if (s.startsWith("RADIOCENTRUM") && !isConnected() && !Prefs.code(this).isEmpty()) {
                         tryTcp(pk.getAddress().getHostAddress());
                     }
@@ -342,6 +343,7 @@ public class RadioService extends Service implements Link.Handler {
         if (current) {
             main.post(() -> {
                 Store.linkKind = null;
+                Store.phoneBt = false;
                 Popup.hideCall();
                 Store.changed();
             });
@@ -484,6 +486,10 @@ public class RadioService extends Service implements Link.Handler {
 
     private void handle(JSONObject m) {
         switch (m.optString("t")) {
+            case "bt":
+                Store.phoneBt = m.optBoolean("up");
+                Store.changed();
+                break;
             case "hello":
                 Store.phoneName = m.optString("name");
                 AccWatch.hello(); // czy Yanosik ma działać – wg świateł

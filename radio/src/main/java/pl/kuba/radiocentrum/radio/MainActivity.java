@@ -504,10 +504,15 @@ public class MainActivity extends Activity {
 
     /** Pasek stanu i opis w Ustawieniach – odświeżane co 1,5 s. */
     private void refreshStatus() {
+        // górny pasek = Bluetooth, napis nad Wi-Fi = Wi-Fi – widać osobno oba połączenia z telefonem
+        boolean bt = "Bluetooth".equals(Store.linkKind) || Store.phoneBt;
+        boolean viaWifi = "Wi-Fi".equals(Store.linkKind);
+        boolean wifiSeen = viaWifi || System.currentTimeMillis() - Store.wifiSeenAt < 12000;
         if (Store.linkKind != null) {
             String n = Store.phoneName == null || Store.phoneName.isEmpty() ? "telefonem" : Store.phoneName;
-            status.setText("● Połączono z " + n + " (" + Store.linkKind + ")");
-            status.setTextColor(0xFF81C784);
+            status.setText(bt ? "● Bluetooth: połączono z " + n + ("Bluetooth".equals(Store.linkKind) ? " (dane idą przez Bluetooth)" : "")
+                    : "○ Bluetooth: brak połączenia z " + n + " (dane idą przez Wi-Fi)");
+            status.setTextColor(bt ? 0xFF81C784 : 0xFFFFB74D);
         } else {
             status.setText("● Brak połączenia z telefonem – " + RadioService.btInfo);
             status.setTextColor(0xFFEF9A9A);
@@ -521,8 +526,10 @@ public class MainActivity extends Activity {
             homeNet.setTextColor(Net.shortColor());
         }
         if (homeStatus != null) {
-            homeStatus.setText(Store.linkKind != null ? "● Telefon połączony (" + Store.linkKind + ")" : "● Telefon niepołączony");
-            homeStatus.setTextColor(Store.linkKind != null ? 0xFF81C784 : 0xFFEF9A9A);
+            homeStatus.setText(viaWifi ? "● Wi-Fi: telefon połączony (dane idą przez Wi-Fi)"
+                    : wifiSeen ? "● Wi-Fi: telefon jest w sieci auta"
+                    : "○ Wi-Fi: telefonu nie ma w sieci auta");
+            homeStatus.setTextColor(wifiSeen ? 0xFF81C784 : 0xFFFFB74D);
             int missed = 0;
             long dayAgo = System.currentTimeMillis() - 24L * 3600 * 1000;
             for (JSONObject o : Store.calls) {

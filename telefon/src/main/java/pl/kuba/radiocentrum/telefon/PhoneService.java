@@ -134,6 +134,8 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
                 BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 String mac = Prefs.radioMac(PhoneService.this);
                 if (d == null || mac == null || !mac.equalsIgnoreCase(d.getAddress())) return;
+                btUp = BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction());
+                send(J.obj("t", "bt", "up", btUp));
                 if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) {
                     // Bluetooth radia wstał (radio może być jeszcze w czuwaniu): łącz się z radiem,
                     // a Yanosika włączy dopiero polecenie z radia – gdy zapalą się światła
@@ -341,12 +343,11 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     private void beaconLoop() {
         byte[] msg = ("RADIOCENTRUM " + PORT).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         while (running) {
-            if (!isConnected()) {
-                try (DatagramSocket ds = new DatagramSocket()) {
-                    ds.setBroadcast(true);
-                    ds.send(new DatagramPacket(msg, msg.length, InetAddress.getByName("255.255.255.255"), BEACON_PORT));
-                } catch (Exception ignored) {
-                }
+            // ogłaszaj zawsze (też przy połączeniu Bluetooth) – radio widzi wtedy, że telefon jest też w jego Wi-Fi
+            try (DatagramSocket ds = new DatagramSocket()) {
+                ds.setBroadcast(true);
+                ds.send(new DatagramPacket(msg, msg.length, InetAddress.getByName("255.255.255.255"), BEACON_PORT));
+            } catch (Exception ignored) {
             }
             sleep(4000);
         }
@@ -371,6 +372,23 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
                 c.close();
             } catch (IOException ignored) {
             }
+        }
+    }
+
+    /** Bluetooth telefonu połączony z radiem (niezależnie od tego, którędy idą dane aplikacji). */
+    private volatile boolean btUp;
+
+    @SuppressLint("MissingPermission")
+    private boolean btNow() {
+        try {
+            String mac = Prefs.radioMac(this);
+            BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+            BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
+            if (mac == null || ad == null || !ad.isEnabled()) return false;
+            BluetoothDevice d = ad.getRemoteDevice(mac);
+            return (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(d);
+        } catch (Throwable e) {
+            return btUp;
         }
     }
 
@@ -410,6 +428,8 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
         new Thread(() -> l.runReader(this), "rc-read").start();
         sendExec.execute(() -> {
             l.send(J.obj("t", "hello", "name", deviceName()));
+            btUp = "Bluetooth".equals(l.kind) || btNow();
+            l.send(J.obj("t", "bt", "up", btUp));
             sendAll(l);
             lastBat = -2;
             main.post(() -> sendBattery(registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED))));
