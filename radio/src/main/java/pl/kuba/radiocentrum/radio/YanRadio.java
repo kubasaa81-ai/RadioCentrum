@@ -174,15 +174,22 @@ public class YanRadio extends AccessibilityService {
         String key = label + "|" + details;
         long now = System.currentTimeMillis();
         Long was = recent.get(key);
-        // to samo ostrzeżenie – nie powtarzaj (z napisem przez 3 min, same ikony tylko przez 40 s)
-        if (was != null && now - was < (iconOnly ? 40000 : 180000)) return;
+        // to samo okienko wciąż na ekranie (zmienia się tylko odległość) – nic nie mów ani nie zapisuj
+        if (key.equals(alertKey)) return;
+        // okienko pojawiło się znowu: z napisem nie powtarzaj przez 3 min, same ikony przez 1 min
+        if (was != null && now - was < (iconOnly ? 60000 : 180000)) {
+            alertKey = key;
+            return;
+        }
         alertKey = key;
         alertAt = now;
         recent.put(key, now);
         String where = distM < 0 ? "" : distM >= 1000
                 ? String.format(Locale.US, " za %.1f km", distM / 1000.0).replace(".0 km", " km") : " za " + distM + " m";
         AccWatch.log("⚠ Yanosik: " + label + (details.isEmpty() ? "" : " – " + details) + where);
-        if (getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true)) {
+        // „czy nadal jest?” po minięciu punktu – tylko do dziennika, nie mówimy
+        boolean confirm = iconOnly && ids.contains("InformConfirm");
+        if (!confirm && getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true)) {
             String phrase = spoken(ids, label, info, distM);
             boolean ok = BiegGlos.sayText(phrase);
             AccWatch.log("Yanosik → mówię: „" + phrase + "”" + (ok ? "" : " (brak syntezatora mowy)"));
@@ -203,7 +210,7 @@ public class YanRadio extends AccessibilityService {
             if (!info.isEmpty() && !"inny".equalsIgnoreCase(info.get(0).trim())) what += ", " + info.get(0);
         } else if (label.startsWith("Ostrzeżenie z ograniczeniem")) what = "Uwaga, kontrola prędkości";
         else if (label.startsWith("Ostrzeżenie do potwierdzenia")) what = "Uwaga, zgłoszenie";
-        else if (label.startsWith("Ostrzeżenie")) what = "Uwaga";
+        else if (label.startsWith("Ostrzeżenie")) what = "Uwaga, ostrzeżenie";
         else what = label;
         return what + (distM < 0 ? "" : ", za " + distWords(distM));
     }
