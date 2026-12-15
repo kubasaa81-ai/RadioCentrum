@@ -26,6 +26,8 @@ final class BiegGlos {
     private static AudioManager am;
     private static boolean preparing;
     private static File dir;
+    private static TextToSpeech ttsRef;
+    private static int yanSeq;
 
     /** Wywoływane, gdy syntezator radia jest gotowy (z polskim głosem). */
     static void prepare(Context c, TextToSpeech tts) {
@@ -35,6 +37,7 @@ final class BiegGlos {
         am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
         dir = new File(app.getFilesDir(), "biegi");
         dir.mkdirs();
+        ttsRef = tts;
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
             public void onStart(String id) {
@@ -42,7 +45,11 @@ final class BiegGlos {
 
             @Override
             public void onDone(String id) {
-                if (id != null && id.startsWith("bieg")) {
+                if (id != null && id.startsWith("yan")) {
+                    Object[] r = decode(new File(dir, id + ".wav"));
+                    new File(dir, id + ".wav").delete();
+                    if (r != null) play((byte[]) r[0], (Integer) r[1], "rc-yan");
+                } else if (id != null && id.startsWith("bieg")) {
                     try {
                         load(Integer.parseInt(id.substring(4)));
                     } catch (Exception ignored) {
@@ -71,17 +78,40 @@ final class BiegGlos {
         }
     }
 
-    /** Wczytaj WAV, wytnij ciszę na początku i końcu, wzmocnij do pełnej głośności. */
     private static void load(int n) {
+        Object[] r = decode(new File(dir, "bieg" + n + ".wav"));
+        if (r == null) return;
+        rate[n] = (Integer) r[1];
+        pcm[n] = (byte[]) r[0];
+    }
+
+    /**
+     * Powiedz dowolny tekst tak głośno jak biegi (ostrzeżenia Yanosika): syntezator nagrywa do pliku,
+     * potem wzmacniamy i puszczamy tym samym kanałem co biegi – bez zabierania dźwięku radiu.
+     */
+    static boolean sayText(String text) {
+        TextToSpeech t = ttsRef;
+        if (t == null || dir == null || text == null || text.isEmpty()) return false;
+        String id = "yan" + (++yanSeq % 5);
+        Bundle b = new Bundle();
+        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f);
         try {
-            File f = new File(dir, "bieg" + n + ".wav");
+            return t.synthesizeToFile(text, b, new File(dir, id + ".wav"), id) == TextToSpeech.SUCCESS;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Wczytaj WAV, wytnij ciszę na początku i końcu, wzmocnij do pełnej głośności. @return {pcm, rate} */
+    private static Object[] decode(File f) {
+        try {
             byte[] all = new byte[(int) f.length()];
             try (FileInputStream in = new FileInputStream(f)) {
                 int off = 0, r;
                 while (off < all.length && (r = in.read(all, off, all.length - off)) > 0) off += r;
             }
             int sr = le32(all, 24), ch = le16(all, 22), bits = le16(all, 34);
-            if (bits != 16) return;
+            if (bits != 16) return null;
             int p = 12, dataOff = -1, dataLen = 0;
             while (p + 8 <= all.length) {
                 int len = le32(all, p + 4);
@@ -92,7 +122,7 @@ final class BiegGlos {
                 }
                 p += 8 + len + (len & 1);
             }
-            if (dataOff < 0) return;
+            if (dataOff < 0) return null;
             int samples = dataLen / 2 / ch;
             short[] mono = new short[samples];
             for (int i = 0; i < samples; i++) mono[i] = (short) le16(all, dataOff + i * 2 * ch);
@@ -113,9 +143,9 @@ final class BiegGlos {
                 out[i * 2] = (byte) v;
                 out[i * 2 + 1] = (byte) (v >> 8);
             }
-            rate[n] = sr;
-            pcm[n] = out;
+            return new Object[]{out, sr};
         } catch (Exception ignored) {
+            return null;
         }
     }
 
@@ -131,8 +161,12 @@ final class BiegGlos {
     @SuppressWarnings("deprecation")
     static boolean say(int gear) {
         if (gear < 1 || gear >= WORDS.length || pcm[gear] == null) return false;
-        final byte[] word = pcm[gear];
-        final int sr = rate[gear];
+        play(pcm[gear], rate[gear], "rc-bieg");
+        return true;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void play(final byte[] word, final int sr, String name) {
         new Thread(() -> {
             // NIE zabieramy dźwięku radiu (bez „audio focus”) – fabryczne radio FM nie dostaje sygnału
             // „przestań grać”, więc nic go nie wyłącza; słowo jest po prostu dokładane do tego, co gra.
@@ -182,7 +216,6 @@ final class BiegGlos {
                     t.release();
                 }
             }
-        }, "rc-bieg").start();
-        return true;
+        }, name).start();
     }
 }

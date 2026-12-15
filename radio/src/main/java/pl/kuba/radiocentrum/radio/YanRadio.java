@@ -182,12 +182,40 @@ public class YanRadio extends AccessibilityService {
         String where = distM < 0 ? "" : distM >= 1000
                 ? String.format(Locale.US, " za %.1f km", distM / 1000.0).replace(".0 km", " km") : " za " + distM + " m";
         AccWatch.log("⚠ Yanosik: " + label + (details.isEmpty() ? "" : " – " + details) + where);
+        if (getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true)) {
+            String phrase = spoken(ids, label, info, distM);
+            boolean ok = BiegGlos.sayText(phrase);
+            AccWatch.log("Yanosik → mówię: „" + phrase + "”" + (ok ? "" : " (brak syntezatora mowy)"));
+        }
         if (YAN_POPUP && !Boolean.TRUE.equals(yanOnTop())) Popup.showAlert(this, kindOf(all), all, distM, label);
     }
 
     private void gone() {
         alertKey = "";
         lastDistM = -1;
+    }
+
+    /** Krótko do powiedzenia na głos, np. „Nieoznakowany radiowóz, BMW, za 2 kilometry”. */
+    private static String spoken(String ids, String label, List<String> info, int distM) {
+        String what;
+        if (ids.contains("Undercover")) {
+            what = "Nieoznakowany radiowóz";
+            if (!info.isEmpty() && !"inny".equalsIgnoreCase(info.get(0).trim())) what += ", " + info.get(0);
+        } else if (label.startsWith("Ostrzeżenie z ograniczeniem")) what = "Uwaga, kontrola prędkości";
+        else if (label.startsWith("Ostrzeżenie do potwierdzenia")) what = "Uwaga, zgłoszenie";
+        else if (label.startsWith("Ostrzeżenie")) what = "Uwaga";
+        else what = label;
+        return what + (distM < 0 ? "" : ", za " + distWords(distM));
+    }
+
+    private static String distWords(int m) {
+        if (m < 1000) return (Math.round(m / 50.0) * 50) + " metrów";
+        double km = Math.round(m / 500.0) / 2.0;
+        if (km == 1.5) return "półtora kilometra";
+        if (km != Math.floor(km)) return String.valueOf(km).replace('.', ',') + " kilometra";
+        int k = (int) km;
+        int t = k % 10, h = k % 100;
+        return k == 1 ? "kilometr" : (t >= 2 && t <= 4 && (h < 12 || h > 14)) ? k + " kilometry" : k + " kilometrów";
     }
 
     private static String kindName(String kind) {

@@ -1378,6 +1378,13 @@ public class MainActivity extends Activity {
                     toast(v == 2 ? "Przy starcie: radio FM, Yanosik w tle, Pulpit"
                             : v == 1 ? "Przy starcie: Pulpit po lewej, Waze po prawej" : "Przy starcie sam Pulpit");
                 }));
+        boolean say = getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true);
+        o.row(o.btn(say ? "🔊 Radio czyta ostrzeżenia Yanosika: TAK" : "🔇 Radio czyta ostrzeżenia Yanosika: NIE",
+                0xFF6A1B9A, true, () -> {
+                    boolean v = !getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true);
+                    getSharedPreferences("rc", MODE_PRIVATE).edit().putBoolean("yanSay", v).apply();
+                    toast(v ? "Radio będzie czytać ostrzeżenia Yanosika głośno (jak biegi)" : "Radio nie czyta ostrzeżeń Yanosika");
+                }));
         o.row(
                 o.btn(YanRadio.instance != null ? "Pomocnik podziału ekranu: WŁ ✔" : "Pomocnik podziału ekranu: włącz",
                         Ui.SLATE, true, () -> {
