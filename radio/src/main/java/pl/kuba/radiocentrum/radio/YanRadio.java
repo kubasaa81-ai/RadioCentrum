@@ -200,12 +200,12 @@ public class YanRadio extends AccessibilityService {
         final List<String> fInfo = info;
         if (iconOnly && !confirm) {
             // sam obrazek: 1) rozpoznaj ikonę z ekranu, 2) jak się nie da – baza fotoradarów/kamer przed autem
-            IkonaYanosika.capture(this, iconRect, (icon, sig) -> {
+            IkonaYanosika.capture(this, iconRect, (icon, isig) -> {
                 String g = icon, src = "ikona";
                 if (g == null) {
                     g = Fotoradary.guessAhead(fDist);
                     src = "baza";
-                    if (g != null && sig != null) IkonaYanosika.learn(this, g, sig); // zapamiętaj wygląd tej ikony
+                    if (g != null && isig != null) IkonaYanosika.learn(this, g, isig); // zapamiętaj wygląd tej ikony
                 }
                 if (g != null) AccWatch.log("Yanosik: rozpoznano (" + src + "): " + g);
                 finish(g != null ? g : fLabel, fIds, fInfo, fDist, fAll, false);
