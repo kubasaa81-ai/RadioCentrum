@@ -263,6 +263,14 @@ public class RadioService extends Service implements Link.Handler {
                     if (s.startsWith("RADIOCENTRUM")) Store.wifiSeenAt = System.currentTimeMillis();
                     if (s.startsWith("RADIOCENTRUM") && !isConnected() && !Prefs.code(this).isEmpty()) {
                         tryTcp(pk.getAddress().getHostAddress());
+                    } else if (s.startsWith("RADIOCENTRUM") && !Prefs.code(this).isEmpty()) {
+                        // dane idą przez Bluetooth, a telefon jest w Wi-Fi → przejdź na Wi-Fi (Bluetooth zostaje w zapasie)
+                        Link cur = link;
+                        long now = System.currentTimeMillis();
+                        if (cur != null && "Bluetooth".equals(cur.kind) && now - upgradeAt > 20000) {
+                            upgradeAt = now;
+                            upgradeTcp(pk.getAddress().getHostAddress());
+                        }
                     }
                 }
             } catch (Exception e) {
@@ -272,6 +280,28 @@ public class RadioService extends Service implements Link.Handler {
         try {
             if (lock != null) lock.release();
         } catch (Exception ignored) {
+        }
+    }
+
+    private long upgradeAt;
+
+    private synchronized void upgradeTcp(String host) {
+        Link cur = link;
+        if (cur == null || !"Bluetooth".equals(cur.kind)) return;
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress(host, PORT), 3000);
+            s.setSoTimeout(70000);
+            Link l = new Link(s, s.getInputStream(), s.getOutputStream(), "Wi-Fi");
+            l.send(J.obj("t", "auth", "code", Prefs.code(this)));
+            wifiInfo = "Wi-Fi: połączono z telefonem " + host;
+            AccWatch.log("Połączenie z telefonem: przechodzę z Bluetooth na Wi-Fi");
+            startLink(l); // stare połączenie Bluetooth zostanie zamknięte
+        } catch (IOException e) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+            }
         }
     }
 

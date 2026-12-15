@@ -414,13 +414,20 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     };
 
     private void startLink(final Link l) {
+        Link replaced = null;
         synchronized (this) {
             if (isConnected()) {
-                l.close();
-                return;
+                // Wi-Fi ma pierwszeństwo: radio przechodzi z Bluetooth na Wi-Fi → zamień połączenie
+                if ("Wi-Fi".equals(l.kind) && link != null && "Bluetooth".equals(link.kind)) {
+                    replaced = link;
+                } else {
+                    l.close();
+                    return;
+                }
             }
             link = l;
         }
+        if (replaced != null) replaced.close();
         main.removeCallbacks(yanStop);
         carOff = false;
         // Yanosika włącza radio (car_on), gdy zapalą się światła – po „hello” radio samo powie, czy się palą
