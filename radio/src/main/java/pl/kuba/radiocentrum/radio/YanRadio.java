@@ -31,6 +31,7 @@ public class YanRadio extends AccessibilityService {
     private long lastScan;
     private String lastDump = "";
     private String alertKey = "";
+    private android.graphics.Rect iconRect;
     private int lastDistM = -1;
     private long alertAt;
     private final java.util.HashMap<String, Long> recent = new java.util.HashMap<>();
@@ -133,6 +134,15 @@ public class YanRadio extends AccessibilityService {
                 if (isYan(r.getPackageName())) {
                     found = true;
                     walk(r, texts, hay, 0, new int[]{0});
+                    try { // gdzie na ekranie jest ikona ostrzeżenia (do rozpoznania obrazka)
+                        List<AccessibilityNodeInfo> ic = r.findAccessibilityNodeInfosByViewId(r.getPackageName() + ":id/overlayInformIcon");
+                        if (ic != null && !ic.isEmpty()) {
+                            android.graphics.Rect rc = new android.graphics.Rect();
+                            ic.get(0).getBoundsInScreen(rc);
+                            iconRect = rc;
+                        }
+                    } catch (Exception ignored) {
+                    }
                 }
                 r.recycle();
             }
@@ -184,11 +194,31 @@ public class YanRadio extends AccessibilityService {
         alertKey = key;
         alertAt = now;
         recent.put(key, now);
+        boolean confirm = iconOnly && ids.contains("InformConfirm");
+        final String fLabel = label, fIds = ids, fAll = all;
+        final int fDist = distM;
+        final List<String> fInfo = info;
+        if (iconOnly && !confirm) {
+            // sam obrazek: 1) rozpoznaj ikonę z ekranu, 2) jak się nie da – baza fotoradarów/kamer przed autem
+            IkonaYanosika.capture(this, iconRect, (icon, sig) -> {
+                String g = icon, src = "ikona";
+                if (g == null) {
+                    g = Fotoradary.guessAhead(fDist);
+                    src = "baza";
+                    if (g != null && sig != null) IkonaYanosika.learn(this, g, sig); // zapamiętaj wygląd tej ikony
+                }
+                if (g != null) AccWatch.log("Yanosik: rozpoznano (" + src + "): " + g);
+                finish(g != null ? g : fLabel, fIds, fInfo, fDist, fAll, false);
+            });
+        } else finish(label, ids, info, distM, all, confirm);
+    }
+
+    private void finish(String label, String ids, List<String> info, int distM, String all, boolean confirm) {
+        String details = android.text.TextUtils.join(", ", info);
         String where = distM < 0 ? "" : distM >= 1000
                 ? String.format(Locale.US, " za %.1f km", distM / 1000.0).replace(".0 km", " km") : " za " + distM + " m";
         AccWatch.log("⚠ Yanosik: " + label + (details.isEmpty() ? "" : " – " + details) + where);
         // „czy nadal jest?” po minięciu punktu – tylko do dziennika, nie mówimy
-        boolean confirm = iconOnly && ids.contains("InformConfirm");
         if (!confirm && getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true)) {
             String phrase = spoken(ids, label, info, distM);
             boolean ok = BiegGlos.sayText(phrase);

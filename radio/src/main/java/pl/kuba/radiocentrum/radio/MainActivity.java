@@ -211,6 +211,7 @@ public class MainActivity extends Activity {
         RadioService.start(this);
         active = this;
         last = this;
+        tickH.postDelayed(() -> IkonaYanosika.ask(this, false), 3000); // zgoda na zdjęcie ekranu (raz na start radia)
         splitFlag = inSplitNow();
         resumed = true;
         if (reopenUninstall) { // po usunięciu aplikacji wróć do listy (odświeżonej)
@@ -1045,6 +1046,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == IkonaYanosika.REQ) {
+            IkonaYanosika.onResult(this, res, data);
+            return;
+        }
         if (req != REQ_SPEECH || res != RESULT_OK || data == null) return;
         ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (r != null && !r.isEmpty()) appendDictation(r.get(0));
@@ -1392,6 +1397,17 @@ public class MainActivity extends Activity {
                     boolean v = !getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true);
                     getSharedPreferences("rc", MODE_PRIVATE).edit().putBoolean("yanSay", v).apply();
                     toast(v ? "Radio będzie czytać ostrzeżenia Yanosika głośno (jak biegi)" : "Radio nie czyta ostrzeżeń Yanosika");
+                }));
+        boolean ik = IkonaYanosika.enabled(this);
+        o.row(o.btn(ik ? "📸 Rozpoznawanie obrazków Yanosika: TAK" + (IkonaYanosika.ready() ? "" : " (brak zgody)")
+                        : "📸 Rozpoznawanie obrazków Yanosika: NIE",
+                0xFF00838F, true, () -> {
+                    boolean v = !IkonaYanosika.enabled(this);
+                    getSharedPreferences("rc", MODE_PRIVATE).edit().putBoolean("ikony", v).apply();
+                    if (v) {
+                        toast("Zezwól na nagrywanie ekranu i zaznacz „Nie pokazuj ponownie”");
+                        IkonaYanosika.ask(this, true);
+                    } else toast("Rozpoznawanie obrazków wyłączone – zostaje baza fotoradarów");
                 }));
         o.row(
                 o.btn(YanRadio.instance != null ? "Pomocnik podziału ekranu: WŁ ✔" : "Pomocnik podziału ekranu: włącz",

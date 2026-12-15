@@ -156,6 +156,8 @@ final class AutoStart {
     /** Powrót na Pulpit po starcie Yanosika (gdy Pulpit już jest na ekranie – nic nie rób). */
     private static void yanBack(Context app, int n) {
         if (MainActivity.pulpitOnTop()) return; // Pulpit już jest na ekranie
+        // pomocnik widzi, że na ekranie nie ma Yanosika (np. sam włączyłeś YouTube) – nie zabieraj go
+        if (Boolean.FALSE.equals(YanRadio.yanOnTop())) return;
         AccWatch.log("Start: Yanosik w tle – wracam na Pulpit (" + n + ")");
         backToPulpit(app);
     }

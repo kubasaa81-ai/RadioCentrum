@@ -36,6 +36,7 @@ final class FmGuard {
     private static long resumedAt;
     private static volatile long ownAt;
     private static volatile String lastMedia = "";
+    private static String prevMp, prevMb = "";
 
     /** Nasz własny dźwięk (głos biegów, piknięcie) – nie traktuj go jak komunikatu Yanosika. */
     static void own() {
@@ -69,7 +70,13 @@ final class FmGuard {
                 if (am.isMusicActive()) lastMusicAt = SystemClock.elapsedRealtime();
                 // które źródło gra (ustawienie systemu radia): pilnujemy tylko radia FM, nie YouTube itp.
                 String mp = android.provider.Settings.System.getString(app.getContentResolver(), "mediaPkgName");
-                if (mp != null && !mp.isEmpty() && !"null".equals(mp)) lastMedia = mp;
+                if (mp != null && !mp.isEmpty() && !"null".equals(mp) && !mp.equals(prevMp)) lastMedia = mp;
+                prevMp = mp;
+                // YouTube i inne odtwarzacze widać po „media_button_receiver” (radio FM tam się nie wpisuje)
+                String mb = android.provider.Settings.Secure.getString(app.getContentResolver(), "media_button_receiver");
+                String mbPkg = mb == null ? "" : mb.split("/")[0].replace(",0", "").trim();
+                if (!mbPkg.isEmpty() && !mbPkg.equals(prevMb)) lastMedia = mbPkg;
+                prevMb = mbPkg;
                 alarmLoud();
             } catch (Exception ignored) {
             }

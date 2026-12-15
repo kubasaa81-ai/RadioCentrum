@@ -176,7 +176,7 @@ final class Fotoradary {
         }
         if (!Auto.canSpeedFresh() && speedKmh > maxKmh && speedKmh < 250) maxKmh = speedKmh;
         if (LocationManager.GPS_PROVIDER.equals(l.getProvider())) prev = l;
-        if (!fetching && (cams.isEmpty() || System.currentTimeMillis() - savedAt > 7L * 24 * 3600 * 1000)
+        if (!fetching && (cams.isEmpty() || noTypes() || System.currentTimeMillis() - savedAt > 7L * 24 * 3600 * 1000)
                 && dist(l.getLatitude(), l.getLongitude(), fetchLat, fetchLon) > 20000) {
             fetch(c, l.getLatitude(), l.getLongitude()); // gdy radio ma internet
         }
@@ -208,35 +208,14 @@ final class Fotoradary {
         fetchLon = lon;
         new Thread(() -> {
             try {
-                String q = "[out:json][timeout:90];area[\"ISO3166-1\"=\"PL\"][admin_level=2]->.a;"
-                        + "node[\"highway\"=\"speed_camera\"](area.a);out;";
-                URL u = new URL("https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8"));
-                HttpURLConnection con = (HttpURLConnection) u.openConnection();
-                con.setConnectTimeout(15000);
-                con.setReadTimeout(30000);
-                con.setRequestProperty("User-Agent", "RadioCentrum/1.0 (car head unit)");
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                try (InputStream in = con.getInputStream()) {
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-                }
-                JSONArray el = new JSONObject(new String(bo.toByteArray(), StandardCharsets.UTF_8)).optJSONArray("elements");
                 final List<double[]> got = new ArrayList<>();
-                if (el != null) {
-                    for (int i = 0; i < el.length(); i++) {
-                        JSONObject o = el.optJSONObject(i);
-                        if (o == null) continue;
-                        JSONObject tags = o.optJSONObject("tags");
-                        int lim = 0;
-                        if (tags != null) {
-                            try {
-                                lim = Integer.parseInt(tags.optString("maxspeed").replaceAll("[^0-9]", ""));
-                            } catch (Exception ignored) {
-                            }
-                        }
-                        got.add(new double[]{o.optDouble("lat"), o.optDouble("lon"), lim, o.optLong("id")});
-                    }
+                // 0 = fotoradar, 1 = kamera na światłach (czerwone światło)
+                grab("[out:json][timeout:90];area[\"ISO3166-1\"=\"PL\"][admin_level=2]->.a;"
+                        + "node[\"highway\"=\"speed_camera\"](area.a);out;", 0, got);
+                try {
+                    grab("[out:json][timeout:90];area[\"ISO3166-1\"=\"PL\"][admin_level=2]->.a;"
+                + "rel[\"enforcement\"=\"traffic_signals\"](area.a);node(r:\"device\");out;", 1, got);
+                } catch (Exception ignored) {
                 }
                 if (!got.isEmpty()) {
                     JSONArray arr = new JSONArray();
@@ -246,6 +225,7 @@ final class Fotoradary {
                         r.put(d[1]);
                         r.put((int) d[2]);
                         r.put((long) d[3]);
+                        r.put((int) d[4]);
                         arr.put(r);
                     }
                     final JSONArray fa = arr;
@@ -259,6 +239,71 @@ final class Fotoradary {
         }, "rc-cams").start();
     }
 
+    private static void grab(String q, int type, List<double[]> got) throws Exception {
+        URL u = new URL("https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8"));
+        HttpURLConnection con = (HttpURLConnection) u.openConnection();
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(60000);
+        con.setRequestProperty("User-Agent", "RadioCentrum/1.0 (car head unit)");
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        try (InputStream in = con.getInputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        }
+        JSONArray el = new JSONObject(new String(bo.toByteArray(), StandardCharsets.UTF_8)).optJSONArray("elements");
+        if (el == null) return;
+        for (int i = 0; i < el.length(); i++) {
+            JSONObject o = el.optJSONObject(i);
+            if (o == null || !o.has("lat")) continue;
+            JSONObject tags = o.optJSONObject("tags");
+            int lim = 0;
+            if (tags != null) {
+                try {
+                    lim = Integer.parseInt(tags.optString("maxspeed").replaceAll("[^0-9]", ""));
+                } catch (Exception ignored) {
+                }
+            }
+            got.add(new double[]{o.optDouble("lat"), o.optDouble("lon"), lim, o.optLong("id"), type});
+        }
+    }
+
+    /**
+     * Co jest ok. distM przed autem (w kierunku jazdy) wg bazy: „Kamera na światłach” / „Fotoradar, ograniczenie 50”.
+     * Do ostrzeżeń Yanosika, które pokazują tylko obrazek. null = nic nie pasuje.
+     */
+    private static boolean noTypes() {
+        for (double[] c : cams) if (c.length > 4 && c[4] == 1) return false;
+        return fetchLat == 0 && fetchLon == 0; // stara baza (bez kamer na światłach) – pobierz raz od nowa
+    }
+
+    static String guessAhead(int distM) {
+        Location l = last;
+        if (l == null || distM < 0 || cams.isEmpty()) return null;
+        float br = bearing;
+        double tol = Math.max(150, distM * 0.3);
+        double bestErr = 1e9;
+        double[] best = null;
+        for (double[] cam : cams) {
+            double d = dist(l.getLatitude(), l.getLongitude(), cam[0], cam[1]);
+            double err = Math.abs(d - distM);
+            if (err > tol) continue;
+            if (br >= 0) {
+                float[] res = new float[2];
+                Location.distanceBetween(l.getLatitude(), l.getLongitude(), cam[0], cam[1], res);
+                float diff = Math.abs(((res[1] - br) % 360 + 540) % 360 - 180);
+                if (diff > 50) continue; // za autem albo w bok
+            }
+            if (err < bestErr) {
+                bestErr = err;
+                best = cam;
+            }
+        }
+        if (best == null) return null;
+        if (best.length > 4 && best[4] == 1) return "Kamera na światłach";
+        return "Fotoradar" + (best[2] > 0 ? ", ograniczenie " + (int) best[2] : "");
+    }
+
     /** Baza z telefonu albo z internetu: [[lat,lon,limit,id],...] – zapisywana w radiu. */
     static void setAll(Context c, JSONArray a) {
         if (a == null || a.length() == 0) return;
@@ -266,7 +311,7 @@ final class Fotoradary {
         for (int i = 0; i < a.length(); i++) {
             JSONArray r = a.optJSONArray(i);
             if (r == null || r.length() < 4) continue;
-            got.add(new double[]{r.optDouble(0), r.optDouble(1), r.optInt(2), r.optLong(3)});
+            got.add(new double[]{r.optDouble(0), r.optDouble(1), r.optInt(2), r.optLong(3), r.optInt(4, 0)});
         }
         if (got.isEmpty()) return;
         cams.clear();
@@ -297,7 +342,8 @@ final class Fotoradary {
             if (a == null) return;
             for (int i = 0; i < a.length(); i++) {
                 JSONArray r = a.optJSONArray(i);
-                if (r != null && r.length() >= 4) cams.add(new double[]{r.optDouble(0), r.optDouble(1), r.optInt(2), r.optLong(3)});
+                if (r != null && r.length() >= 4)
+                    cams.add(new double[]{r.optDouble(0), r.optDouble(1), r.optInt(2), r.optLong(3), r.optInt(4, 0)});
             }
             savedAt = o.optLong("at");
             version++;
