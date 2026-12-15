@@ -521,6 +521,7 @@ public class MainActivity extends Activity {
             status.append("   ⚠ Zezwól na okienka (⚙ Ustawienia)");
         }
         if (settingsInfo != null) settingsInfo.setText(settingsText());
+        if (homeWazeBtn != null) homeWazeBtn.setText(wazeLabel());
         if (homeNet != null) {
             homeNet.setText(Net.shortInfo());
             homeNet.setTextColor(Net.shortColor());
@@ -2211,21 +2212,19 @@ public class MainActivity extends Activity {
     private Button homeWazeBtn;
 
     private String wazeLabel() {
-        return YanRadio.instance != null || inSplitNow() ? "🗺 Waze obok" : "🔧 Włącz pomocnika";
+        return YanRadio.instance != null ? "✅ Pomocnik działa" : "🔧 Włącz pomocnika";
     }
 
-    /** Przycisk „Waze obok”: pomocnik działa → dziel ekran; wyłączony → ustawienia, a po powrocie dzielimy sami. */
+    /** Przycisk pomocnika: tylko włącza pomocnika (bez Waze i bez dzielenia ekranu). */
     private void wazeObok() {
-        if (YanRadio.instance != null || inSplitNow()) {
-            YanRadio.splitWith(this, YanRadio.WAZE, "Waze");
+        if (YanRadio.instance != null) {
+            toast("Pomocnik już działa ✅");
             return;
         }
-        splitAfterHelper = true;
-        toast("Włącz „Radio Centrum – pomocnik” i wróć strzałką – ekran podzieli się sam");
+        toast("Włącz „Radio Centrum – pomocnik” i wróć strzałką");
         try {
             startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } catch (Exception e) {
-            splitAfterHelper = false;
             toast("Nie mogę otworzyć ustawień: " + e.getMessage());
         }
     }
