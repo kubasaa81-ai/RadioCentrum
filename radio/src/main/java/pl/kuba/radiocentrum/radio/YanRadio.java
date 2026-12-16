@@ -210,7 +210,13 @@ public class YanRadio extends AccessibilityService {
                 if (g != null) AccWatch.log("Yanosik: rozpoznano (" + src + "): " + g);
                 finish(g != null ? g : fLabel, fIds, fInfo, fDist, fAll, false);
             });
-        } else finish(label, ids, info, distM, all, confirm);
+        } else {
+            finish(label, ids, info, distM, all, confirm);
+            // pytanie „czy nadal jest?” też ma ikonę rodzaju zagrożenia – zapisz ją jako próbkę (bez mówienia)
+            if (confirm) IkonaYanosika.capture(this, iconRect, (icon, isig) -> {
+                if (icon != null) AccWatch.log("Yanosik: pytanie dotyczyło: " + icon);
+            });
+        }
     }
 
     private void finish(String label, String ids, List<String> info, int distM, String all, boolean confirm) {
