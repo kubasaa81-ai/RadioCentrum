@@ -274,6 +274,27 @@ final class Diagnostyka {
         }
         sb.append("\nOkna teraz na ekranie:\n").append(YanRadio.windows(YanRadio.instance, false)).append('\n');
 
+        sec(sb, "DZIENNIK SYSTEMU (kto zamyka aplikacje)");
+        try {
+            Process pr = Runtime.getRuntime().exec(new String[]{"logcat", "-d", "-v", "time", "-t", "4000"});
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream()));
+            java.util.ArrayDeque<String> keep = new java.util.ArrayDeque<>();
+            String ln;
+            while ((ln = br.readLine()) != null) {
+                String l = ln.toLowerCase(Locale.ROOT);
+                if (l.contains("yanosik") || l.contains("force stop") || l.contains("killing ") || l.contains("fmradio")
+                        || l.contains("radiocentrum") || l.contains("lowmemory") || l.contains("am_kill")) {
+                    keep.add(ln.length() > 300 ? ln.substring(0, 300) : ln);
+                    if (keep.size() > 200) keep.removeFirst();
+                }
+            }
+            br.close();
+            if (keep.isEmpty()) sb.append("(brak wpisów – może brak uprawnienia READ_LOGS)\n");
+            for (String k : keep) sb.append(k).append('\n');
+        } catch (Exception e) {
+            sb.append("błąd: ").append(e).append('\n');
+        }
+
         sb.append("\n=== KONIEC ===\n");
         return sb.toString();
     }
