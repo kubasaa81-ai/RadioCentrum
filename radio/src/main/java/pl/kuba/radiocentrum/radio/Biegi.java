@@ -24,7 +24,7 @@ final class Biegi {
     static volatile int gear;      // aktualny bieg (0 = nie wiadomo / sprzęgło / luz)
     private static int candGear, candCnt;
     private static int upHinted = -1, downHinted = -1;
-    private static long downAt;
+    private static long downAt, upAt;
     private static long lowSince, saidAt;
     static volatile int upCount, downCount;
     static volatile String last = "jeszcze nie było";
@@ -100,8 +100,10 @@ final class Biegi {
         if (now - saidAt < 2500) return;
 
         // ⬆ wyższy: obroty ≥ próg, nie najwyższy bieg, po zmianie obroty nie spadną poniżej 1250 – raz na bieg
-        if (upHinted != g && g < 6 && rpm >= up && rpm * ratio[g - 1] / ratio[g] >= 1250) {
+        // wyższy bieg: podpowiedz, a jeśli dalej jedziesz na tym samym biegu na wysokich obrotach – powtórz co 8 s
+        if ((upHinted != g || now - upAt >= 8000) && g < 6 && rpm >= up && rpm * ratio[g - 1] / ratio[g] >= 1250) {
             upHinted = g;
+            upAt = now;
             hint(c, true, g, g + 1, rpm);
             return;
         }
@@ -121,7 +123,7 @@ final class Biegi {
                 return;
             }
             if (lowSince == 0) lowSince = now;
-            else if (now - lowSince >= 1000 && (downHinted != g || now - downAt >= 12000)) {
+            else if (now - lowSince >= 1000 && (downHinted != g || now - downAt >= 8000)) {
                 downHinted = g;
                 downAt = now;
                 hint(c, false, g, t, rpm);
