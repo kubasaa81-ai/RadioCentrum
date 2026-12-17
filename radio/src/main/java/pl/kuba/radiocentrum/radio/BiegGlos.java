@@ -28,6 +28,14 @@ final class BiegGlos {
     private static File dir;
     private static TextToSpeech ttsRef;
     private static int yanSeq;
+    /** Do kiedy trwa ostrzeżenie Yanosika (przygotowanie + mówienie) – wtedy bieg czeka. */
+    private static volatile long yanUntil;
+    private static final Object PLAY_LOCK = new Object();
+
+    /** Czy radio właśnie czyta (albo zaraz przeczyta) ostrzeżenie Yanosika – ma pierwszeństwo przed biegiem. */
+    static boolean yanBusy() {
+        return System.currentTimeMillis() < yanUntil;
+    }
 
     /** Wywoływane, gdy syntezator radia jest gotowy (z polskim głosem). */
     static void prepare(Context c, TextToSpeech tts) {
@@ -48,7 +56,12 @@ final class BiegGlos {
                 if (id != null && id.startsWith("yan")) {
                     Object[] r = decode(new File(dir, id + ".wav"));
                     new File(dir, id + ".wav").delete();
-                    if (r != null) play((byte[]) r[0], (Integer) r[1], "rc-yan");
+                    if (r != null) {
+                        byte[] pc = (byte[]) r[0];
+                        int sr = (Integer) r[1];
+                        yanUntil = System.currentTimeMillis() + pc.length * 1000L / (2L * Math.max(sr, 1)) + 1500;
+                        play(pc, sr, "rc-yan");
+                    } else yanUntil = 0;
                 } else if (id != null && id.startsWith("bieg")) {
                     try {
                         load(Integer.parseInt(id.substring(4)));
@@ -60,6 +73,7 @@ final class BiegGlos {
 
             @Override
             public void onError(String id) {
+                if (id != null && id.startsWith("yan")) yanUntil = 0;
                 Mowa.done();
             }
         });
@@ -96,7 +110,9 @@ final class BiegGlos {
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f);
         try {
-            return t.synthesizeToFile(text, b, new File(dir, id + ".wav"), id) == TextToSpeech.SUCCESS;
+            boolean ok = t.synthesizeToFile(text, b, new File(dir, id + ".wav"), id) == TextToSpeech.SUCCESS;
+            if (ok) yanUntil = System.currentTimeMillis() + 8000; // przygotowanie nagrania – bieg poczeka
+            return ok;
         } catch (Exception e) {
             return false;
         }
@@ -175,6 +191,7 @@ final class BiegGlos {
             byte[] d = new byte[lead + word.length];
             System.arraycopy(word, 0, d, lead, word.length);
             int frames = d.length / 2;
+            synchronized (PLAY_LOCK) { // jedno po drugim – bieg i ostrzeżenie nigdy nie mówią naraz
             AudioTrack t = null;
             try {
                 if (android.os.Build.VERSION.SDK_INT >= 23) {
@@ -215,6 +232,7 @@ final class BiegGlos {
                     }
                     t.release();
                 }
+            }
             }
         }, name).start();
     }

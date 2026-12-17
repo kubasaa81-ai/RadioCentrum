@@ -255,6 +255,11 @@ final class Popup {
         }
         h.post(() -> {
             boolean said = false;
+            if ("shift".equals(kind) && BiegGlos.yanBusy()) {
+                // ostrzeżenie Yanosika ma pierwszeństwo – podpowiedź biegu i tak wróci za kilka sekund
+                AccWatch.log("Bieg: " + text.replace('|', ' ') + " – pominięte, mówi Yanosik");
+                return;
+            }
             if ("shift".equals(kind)) { // bieg głosem: „dwa”, „cztery” – od razu, bez czekania (zawsze, nawet gdy okienko zajęte)
                 try {
                     said = BiegGlos.say(Integer.parseInt((text + "|||").split("\\|")[1].trim()));
