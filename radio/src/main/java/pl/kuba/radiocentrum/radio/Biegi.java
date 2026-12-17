@@ -108,16 +108,11 @@ final class Biegi {
             return;
         }
         // ⬇ niższy: obroty < 1200 przez 1 s, prędkość ≥ 15 km/h.
-        // Proponuje bieg, na którym obroty wrócą do ok. 1500 (np. z 6 od razu na 4), ale nie powyżej 3000.
-        // Jeśli nie zredukujesz, przypomina co 12 s.
+        // Zawsze o jeden bieg w dół (np. z 4 na 3) – po redukcji, jeśli obroty dalej za niskie, podpowie kolejny.
+        // Jeśli nie zredukujesz, przypomina co 8 s.
         if (g > 1 && rpm < 1200 && spd >= 15) {
-            int t = 0;
-            for (int k = g - 1; k >= 1; k--) {
-                double nr = rpm * ratio[g - 1] / ratio[k - 1];
-                if (nr > 3000) break;
-                t = k;
-                if (nr >= 1500) break;
-            }
+            int t = g - 1;
+            if (rpm * ratio[g - 1] / ratio[t - 1] > 3000) t = 0; // po redukcji za wysokie obroty – nie podpowiadaj
             if (t == 0) {
                 lowSince = 0;
                 return;
