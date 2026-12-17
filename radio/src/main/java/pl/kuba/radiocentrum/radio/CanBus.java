@@ -43,7 +43,7 @@ final class CanBus {
             // stany (ręczny, pasy, spryskiwacze) – po aktualizacji modułu przychodzą tylko na prośbę
             if (++pollN % 5 == 0) ask(0x41, 0x01);
             if (driverBelt == null && pollN % 10 == 3) ask(0x7D, 0x06); // stan pasa kierowcy, gdy jeszcze nieznany
-            h.postDelayed(this, rpm > 0 ? 400 : 2000); // przy pracującym silniku częściej – do podpowiedzi biegu
+            io.postDelayed(this, rpm > 0 ? 400 : 2000); // przy pracującym silniku częściej – do podpowiedzi biegu
         }
     };
 
@@ -79,6 +79,17 @@ final class CanBus {
 
     private static Context app;
     private static final Handler h = new Handler(Looper.getMainLooper());
+    /**
+     * Osobny wątek na rozmowę z usługą CAN. Gdy fabryczna aplikacja CAN się zawiesi, jej usługa przestaje
+     * odpowiadać – wcześniej blokowało to główny wątek Radio Centrum i Android zamykał aplikację („nie odpowiada”).
+     */
+    private static final Handler io;
+
+    static {
+        android.os.HandlerThread t = new android.os.HandlerThread("rc-can");
+        t.start();
+        io = new Handler(t.getLooper());
+    }
     private static final byte[] buf = new byte[512];
     private static int bufLen;
     private static IBinder svcRef;
@@ -118,13 +129,17 @@ final class CanBus {
         app = c.getApplicationContext();
         Auto.init(app);
         wanted = true;
-        h.post(CanBus::register);
+        io.post(CanBus::register);
     }
 
     /** Odłącz się od usługi CAN (fabryczna aplikacja nadal działa). */
     static void stop() {
         wanted = false;
-        h.removeCallbacksAndMessages(null);
+        io.removeCallbacksAndMessages(null);
+        io.post(CanBus::detach);
+    }
+
+    private static void detach() {
         IBinder svc = svcRef;
         if (svc != null && registered) {
             Parcel d = Parcel.obtain(), r = Parcel.obtain();
@@ -162,19 +177,19 @@ final class CanBus {
             registered = true;
             svcRef = svc;
             status = "połączono z CAN (druga lista – obok fabrycznej)";
-            h.removeCallbacks(poll);
-            h.postDelayed(poll, 1500);
+            io.removeCallbacks(poll);
+            io.postDelayed(poll, 1500);
             try {
                 svc.linkToDeath(() -> {
                     registered = false;
                     status = "usługa CAN zrestartowana";
-                    if (wanted) h.postDelayed(CanBus::register, 5000);
+                    if (wanted) io.postDelayed(CanBus::register, 5000);
                 }, 0);
             } catch (Exception ignored) {
             }
         } catch (Throwable t) {
             status = "błąd: " + t.getClass().getSimpleName();
-            if (wanted) h.postDelayed(CanBus::register, 30000);
+            if (wanted) io.postDelayed(CanBus::register, 30000);
         }
     }
 
@@ -281,7 +296,7 @@ final class CanBus {
 
     /** Zapytanie modułu CAN o dany rodzaj danych (2E 90 02 cmd sub + suma) – tylko prośba o dane. */
     static void ask(final int cmd, final int sub) {
-        h.post(() -> {
+        io.post(() -> {
             byte[] q = {0x2E, (byte) 0x90, 0x02, (byte) cmd, (byte) sub, 0};
             q[5] = (byte) ((0x90 + 0x02 + cmd + sub) & 0xff ^ 0xff);
             send(q);
