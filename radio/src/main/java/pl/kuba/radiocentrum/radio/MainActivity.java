@@ -1409,6 +1409,9 @@ public class MainActivity extends Activity {
                         IkonaYanosika.ask(this, true);
                     } else toast("Rozpoznawanie obrazków wyłączone – zostaje baza fotoradarów");
                 }));
+        int unk = IkonaYanosika.unknown().length;
+        o.row(o.btn("🧠 Naucz obrazki Yanosika" + (unk > 0 ? " (" + unk + " nowe)" : ""), 0xFF2E7D32, true,
+                this::teachIcons));
         o.row(
                 o.btn(YanRadio.instance != null ? "Pomocnik podziału ekranu: WŁ ✔" : "Pomocnik podziału ekranu: włącz",
                         Ui.SLATE, true, () -> {
@@ -1597,6 +1600,57 @@ public class MainActivity extends Activity {
     }
 
     /** Skróty do ukrytych / fabrycznych ekranów radia (znalezionych w diagnostyce). */
+    /** Ręczne nauczenie ikon Yanosika: pokazuje zapisany obrazek i pyta, co to było. */
+    private void teachIcons() {
+        java.io.File[] fs = IkonaYanosika.unknown();
+        if (fs.length == 0) {
+            Okno o = new Okno(this, "🧠 Obrazki Yanosika", "Brak nowych obrazków do nauczenia.\n"
+                    + "Gdy Yanosik pokaże ostrzeżenie bez napisu, obrazek zapisze się sam i pojawi się tutaj.");
+            o.cancel("Zamknij");
+            o.show();
+            return;
+        }
+        final java.io.File f = fs[0];
+        String n = f.getName();
+        String when = n.length() >= 15 ? n.substring(6, 8) + "." + n.substring(4, 6) + " " + n.substring(9, 11) + ":"
+                + n.substring(11, 13) : "";
+        Okno o = new Okno(this, "🧠 Co to za ostrzeżenie?", "Obrazek z " + when + (fs.length > 1 ? "  (zostało " + fs.length + ")" : ""));
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+        if (bm != null) iv.setImageBitmap(bm);
+        iv.setAdjustViewBounds(true);
+        int px = (int) (110 * getResources().getDisplayMetrics().density);
+        iv.setMinimumHeight(px);
+        iv.setMaxHeight(px);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        iv.setBackgroundColor(0xFF263238);
+        o.view(iv);
+        String[] labels = {"Roboty drogowe", "Wypadek", "Kontrola prędkości", "Policja", "Fotoradar",
+                "Kamera na światłach", "Odcinkowy pomiar", "Przeszkoda na drodze", "Korek", "Zwierzę na drodze",
+                "Zatrzymany pojazd", "Utrudnienie"};
+        int[] cols = {0xFFEF6C00, Ui.RED, 0xFF1565C0, 0xFF283593, 0xFF6A1B9A, 0xFF00838F,
+                0xFF4527A0, 0xFF8D6E63, 0xFFC62828, 0xFF2E7D32, 0xFF546E7A, 0xFFAD1457};
+        for (int i = 0; i < labels.length; i += 2) {
+            final String a = labels[i], b = labels[i + 1];
+            o.row(o.btn(a, cols[i], true, () -> taught(f, a)), o.btn(b, cols[i + 1], true, () -> taught(f, b)));
+        }
+        o.row(o.btn("🗑 To nie ostrzeżenie – usuń", Ui.SLATE, true, () -> {
+            f.delete();
+            teachIcons();
+        }), o.btn("⏭ Nie wiem – pomiń", Ui.SLATE, true, () -> {
+            f.renameTo(new java.io.File(f.getParentFile(), f.getName().replace(".png", "-nieznany.png")));
+            teachIcons();
+        }));
+        o.cancel("Zamknij");
+        o.show();
+    }
+
+    private void taught(java.io.File f, String label) {
+        IkonaYanosika.teach(this, f, label);
+        toast("Zapamiętane: " + label);
+        teachIcons();
+    }
+
     private void tools() {
         Okno o = new Okno(this, "🛠 Narzędzia radia",
                 "Skróty do ekranów producenta. W menu fabrycznym zmieniaj tylko to, co znasz – zrób najpierw zdjęcie.");

@@ -167,6 +167,11 @@ public class YanRadio extends AccessibilityService {
             gone();
             return;
         }
+        // podziękowanie od innego kierowcy („Dzięki za pomoc!”, awatar) – to nie ostrzeżenie, nie czytamy
+        if (ids.contains("overlayAvatarView") || dump.toLowerCase(Locale.ROOT).contains("dzięki za pomoc")) {
+            alertKey = "";
+            return;
+        }
         int distM = -1;
         List<String> info = new ArrayList<>();
         for (int i = 0; i < texts.size(); i++) {

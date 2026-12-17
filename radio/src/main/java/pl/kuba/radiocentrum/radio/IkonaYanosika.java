@@ -153,7 +153,7 @@ final class IkonaYanosika {
         }
     }
 
-    private static int[] sign(Bitmap b) {
+    static int[] sign(Bitmap b) {
         Bitmap s = Bitmap.createScaledBitmap(b, N, N, true);
         int[] out = new int[N * N * 3];
         for (int y = 0; y < N; y++)
@@ -230,10 +230,51 @@ final class IkonaYanosika {
         }
     }
 
+    static File dir() {
+        return new File(android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS), "RadioCentrum-ikony");
+    }
+
+    /** Ikony jeszcze bez nazwy (do nauczenia ręcznie), najnowsze pierwsze. */
+    static File[] unknown() {
+        File[] fs = dir().listFiles((d, n) -> n.matches("\\d{8}-\\d{6}\\.png"));
+        if (fs == null) return new File[0];
+        java.util.Arrays.sort(fs, (a, b) -> b.getName().compareTo(a.getName()));
+        return fs;
+    }
+
+    /** Nauczenie ręczne: użytkownik mówi, co było na obrazku – zapamiętaj wzór i dopisz nazwę do pliku. */
+    static void teach(Context c, File f, String label) {
+        try {
+            Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (b == null) return;
+            int[] sig = sign(b);
+            b.recycle();
+            forget(c, sig);
+            learn(c, label, sig);
+            f.renameTo(new File(f.getParentFile(), f.getName().replace(".png",
+                    "-" + label.replaceAll("[^A-Za-z0-9ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+", "_") + ".png")));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Usuń bardzo podobny wzór (np. błędnie nauczony z bazy), żeby ręczna nazwa wygrała. */
+    private static void forget(Context c, int[] sig) {
+        JSONArray t = load(c), out = new JSONArray();
+        for (int i = 0; i < t.length(); i++) {
+            JSONObject o = t.optJSONObject(i);
+            if (o != null && diff(sig, o.optJSONArray("s")) >= 10) out.put(o);
+        }
+        if (out.length() == t.length()) return;
+        try (FileOutputStream os = new FileOutputStream(store(c))) {
+            os.write(out.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
     private static void save(Bitmap icon, String label) {
         try {
-            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(
-                    android.os.Environment.DIRECTORY_DOWNLOADS), "RadioCentrum-ikony");
+            File dir = dir();
             dir.mkdirs();
             String n = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date())
                     + (label == null ? "" : "-" + label.replaceAll("[^A-Za-z0-9ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+", "_")) + ".png";
