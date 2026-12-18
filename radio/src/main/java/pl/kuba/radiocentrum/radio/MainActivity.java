@@ -1382,56 +1382,149 @@ public class MainActivity extends Activity {
                 o.btn("⌨ Klawiatura", Ui.PURPLE, true, () -> show(T_KEYPAD)));
         o.row(o.btn("📱 Aplikacje", Ui.BLUE, true, () -> show(T_APPS)),
                 o.btn("⚙ Ustawienia", Ui.SLATE, true, () -> show(T_SETTINGS)));
-        o.row(o.btn("🛠 Narzędzia radia", 0xFF00695C, true, this::tools),
-                o.btn("🗑 Usuń aplikacje", Ui.RED, true, this::uninstallMenu));
-        o.row(o.btn("🗺 Waze obok – teraz", 0xFF0277BD, true, () -> YanRadio.splitWith(this, YanRadio.WAZE, "Waze")),
-                o.btn(Prefs.startExtraLabel(Prefs.startExtra(this)) + " ✔", Ui.SLATE, true, () -> {
-                    int v = (Prefs.startExtra(this) + 1) % 3;
-                    Prefs.setStartExtra(this, v);
-                    toast(v == 2 ? "Przy starcie: radio FM, Yanosik w tle, Pulpit"
-                            : v == 1 ? "Przy starcie: Pulpit po lewej, Waze po prawej" : "Przy starcie sam Pulpit");
-                }));
-        boolean say = getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true);
-        o.row(o.btn(say ? "🔊 Radio czyta ostrzeżenia Yanosika: TAK" : "🔇 Radio czyta ostrzeżenia Yanosika: NIE",
-                0xFF6A1B9A, true, () -> {
-                    boolean v = !getSharedPreferences("rc", MODE_PRIVATE).getBoolean("yanSay", true);
-                    getSharedPreferences("rc", MODE_PRIVATE).edit().putBoolean("yanSay", v).apply();
-                    toast(v ? "Radio będzie czytać ostrzeżenia Yanosika głośno (jak biegi)" : "Radio nie czyta ostrzeżeń Yanosika");
-                }));
-        boolean ik = IkonaYanosika.enabled(this);
-        o.row(o.btn(ik ? "📸 Rozpoznawanie obrazków Yanosika: TAK" + (IkonaYanosika.ready() ? "" : " (brak zgody)")
-                        : "📸 Rozpoznawanie obrazków Yanosika: NIE",
-                0xFF00838F, true, () -> {
-                    boolean v = !IkonaYanosika.enabled(this);
-                    getSharedPreferences("rc", MODE_PRIVATE).edit().putBoolean("ikony", v).apply();
-                    if (v) {
-                        toast("Zezwól na nagrywanie ekranu i zaznacz „Nie pokazuj ponownie”");
-                        IkonaYanosika.ask(this, true);
-                    } else toast("Rozpoznawanie obrazków wyłączone – zostaje baza fotoradarów");
-                }));
+        categoryRows(o);
+        o.cancel("✖ Zamknij");
+        o.show();
+    }
+
+    /** Pięć działów ustawień – te same w menu „Więcej” i na ekranie Ustawienia. */
+    private void categoryRows(Okno o) {
+        int unk = IkonaYanosika.unknown().length;
+        o.row(o.btn("🧭 Nawigacja i Yanosik" + (unk > 0 ? " (" + unk + ")" : ""), 0xFF2E7D32, true, this::navMenu),
+                o.btn("🚗 Auto: CAN, biegi, światła", 0xFF00838F, true, this::carMenu));
+        o.row(o.btn("📞 Telefon i głos", 0xFF1565C0, true, this::phoneMenu),
+                o.btn("📻 Radio i start", 0xFFE65100, true, this::radioMenu));
+        o.row(o.btn("🛠 Serwis i narzędzia radia", 0xFF455A64, true, this::tools));
+    }
+
+    /** Przycisk-przełącznik: po kliknięciu zmienia ustawienie i od razu pokazuje nowy napis (okno zostaje). */
+    private Button toggle(Okno o, java.util.concurrent.Callable<String> label, int color, Runnable change) {
+        final Button[] b = new Button[1];
+        String t;
+        try {
+            t = label.call();
+        } catch (Exception e) {
+            t = "?";
+        }
+        b[0] = o.btn(t, color, false, () -> {
+            change.run();
+            try {
+                b[0].setText(label.call());
+            } catch (Exception ignored) {
+            }
+        });
+        return b[0];
+    }
+
+    private android.content.SharedPreferences rc() {
+        return getSharedPreferences("rc", MODE_PRIVATE);
+    }
+
+    private void navMenu() {
+        Okno o = new Okno(this, "🧭 Nawigacja i Yanosik", null);
+        o.row(toggle(o, () -> Prefs.startExtraLabel(Prefs.startExtra(this)) + "  (kliknij, by zmienić)", Ui.SLATE, () -> {
+            Prefs.setStartExtra(this, (Prefs.startExtra(this) + 1) % 3);
+        }));
+        o.row(toggle(o, () -> rc().getBoolean("yanSay", true) ? "🔊 Radio czyta ostrzeżenia Yanosika: TAK"
+                : "🔇 Radio czyta ostrzeżenia Yanosika: NIE", 0xFF6A1B9A, () -> {
+            rc().edit().putBoolean("yanSay", !rc().getBoolean("yanSay", true)).apply();
+        }));
+        o.row(toggle(o, () -> IkonaYanosika.enabled(this)
+                ? "📸 Rozpoznawanie obrazków Yanosika: TAK" + (IkonaYanosika.ready() ? "" : " (brak zgody)")
+                : "📸 Rozpoznawanie obrazków Yanosika: NIE", 0xFF00838F, () -> {
+            boolean v = !IkonaYanosika.enabled(this);
+            rc().edit().putBoolean("ikony", v).apply();
+            if (v) {
+                toast("Zezwól na nagrywanie ekranu i zaznacz „Nie pokazuj ponownie”");
+                IkonaYanosika.ask(this, true);
+            }
+        }));
         int unk = IkonaYanosika.unknown().length;
         o.row(o.btn("🧠 Naucz obrazki Yanosika" + (unk > 0 ? " (" + unk + " nowe)" : ""), 0xFF2E7D32, true,
                 this::teachIcons));
-        o.row(
-                o.btn(YanRadio.instance != null ? "Pomocnik podziału ekranu: WŁ ✔" : "Pomocnik podziału ekranu: włącz",
-                        Ui.SLATE, true, () -> {
-                            if (YanRadio.instance != null) {
-                                toast("Pomocnik już działa ✅");
-                                return;
-                            }
-                            if (YanRadio.canWriteSecure(this) && YanRadio.ensureOn(this)) {
-                                toast("Pomocnik włączony ✅ (od teraz włącza się sam)");
-                                return;
-                            }
-                            toast(YanRadio.canWriteSecure(this) ? "Ułatwienia dostępu → „Radio Centrum – pomocnik” → włącz"
-                                    : "Ułatwienia dostępu → „Radio Centrum – pomocnik” → włącz. Żeby włączał się sam, "
-                                    + "radio potrzebuje jednorazowo uprawnienia (root albo ADB)");
-                            try {
-                                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                            } catch (Exception e) {
-                                toast("Nie mogę otworzyć ustawień: " + e.getMessage());
-                            }
-                        }));
+        o.row(toggle(o, this::camLabel, 0xFFC62828, () -> Prefs.setCamAlerts(this, !Prefs.camAlerts(this))));
+        o.row(o.btn("🗺 Aplikacja nawigacji (wybierz)", 0xFF37474F, true, () -> pickRole("nav")),
+                o.btn(YanRadio.instance != null ? "✅ Pomocnik działa" : "🔧 Włącz pomocnika", Ui.SLATE, true,
+                        this::helperOn));
+        o.cancel("✖ Zamknij");
+        o.show();
+    }
+
+    private void helperOn() {
+        if (YanRadio.instance != null) {
+            toast("Pomocnik już działa ✅");
+            return;
+        }
+        if (YanRadio.canWriteSecure(this) && YanRadio.ensureOn(this)) {
+            toast("Pomocnik włączony ✅ (od teraz włącza się sam)");
+            return;
+        }
+        toast("Ułatwienia dostępu → „Radio Centrum – pomocnik” → włącz");
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (Exception e) {
+            toast("Nie mogę otworzyć ustawień: " + e.getMessage());
+        }
+    }
+
+    private void carMenu() {
+        Okno o = new Okno(this, "🚗 Auto: CAN, biegi, światła", null);
+        o.row(toggle(o, () -> Prefs.canOn(this) ? "⛽ Dane z CAN: WŁĄCZONE" : "⛽ Dane z CAN: wyłączone",
+                0xFF2E7D32, () -> {
+                    boolean nw = !Prefs.canOn(this);
+                    Prefs.setCanOn(this, nw);
+                    if (nw) CanBus.start(this);
+                    else CanBus.stop();
+                    refresh();
+                }));
+        o.row(toggle(o, this::shiftLabel, 0xFF00897B, () -> {
+            int cur = Prefs.shiftRpm(this), next = Prefs.SHIFT_RPM[0];
+            for (int i = 0; i < Prefs.SHIFT_RPM.length; i++) {
+                if (Prefs.SHIFT_RPM[i] == cur) next = Prefs.SHIFT_RPM[(i + 1) % Prefs.SHIFT_RPM.length];
+            }
+            Prefs.setShiftRpm(this, next);
+        }));
+        o.row(o.btn("🔊 Test: podpowiedź biegu", 0xFF00695C, false, () -> Auto.sayShift(this)));
+        o.row(o.btn("🚙 Fabryczne dane auta", 0xFF2E7D32, true, () -> openPkg("com.xygala.canbus")),
+                o.btn("🔎 Podgląd CAN", 0xFF00838F, true, this::canView));
+        o.row(o.btn("💡 Nauka świateł: 1 – ZGASZONE", Ui.SLATE, true, this::lightStepOff),
+                o.btn("💡 2 – ZAPALONE", 0xFFF9A825, true, this::lightStepOn));
+        o.cancel("✖ Zamknij");
+        o.show();
+    }
+
+    private void phoneMenu() {
+        Okno o = new Okno(this, "📞 Telefon i głos", "Kod połączenia z telefonem wpisujesz na ekranie ⚙ Ustawienia.");
+        o.row(toggle(o, this::voiceLabel, 0xFF6D4C41, () -> {
+            Prefs.setVoiceMode(this, (Prefs.voiceMode(this) + 1) % Mowa.MODES.length);
+            refreshStatus();
+        }), o.btn("🔊 Test głosu", Ui.BLUE, false, () -> {
+            if (!Mowa.speak(this, "Test. Radio Centrum czyta wiadomości.")) toast("Brak połączenia z telefonem");
+        }));
+        o.row(toggle(o, this::autoLabel, Ui.ORANGE, () -> Prefs.setAutoRead(this, !Prefs.autoRead(this))));
+        o.row(o.btn("📡 Radio widoczne (parowanie)", Ui.TEAL, true, () -> {
+            Intent i = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+            i.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
+            safeStart(i);
+        }), o.btn("⚙ Bluetooth radia", Ui.SLATE, true, () -> safeStart(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+        if (!Popup.canDraw(this)) o.row(o.btn("🪟 Zezwól na okienka nad aplikacjami", Ui.RED, true, this::openOverlay));
+        o.row(o.btn("🔄 Pobierz wszystko ponownie z telefonu", 0xFF3949AB, true, this::sync));
+        o.cancel("✖ Zamknij");
+        o.show();
+    }
+
+    private void radioMenu() {
+        Okno o = new Okno(this, "📻 Radio i start", null);
+        o.row(toggle(o, this::fmLabel, 0xFFE65100, () -> Prefs.setFmAuto(this, !Prefs.fmAuto(this))));
+        o.row(o.btn("📻 Aplikacja radia (wybierz)", 0xFFE65100, true, () -> pickRole("radio")));
+        o.row(toggle(o, this::aaLabel, 0xFF1565C0, () -> Prefs.setAaAuto(this, !Prefs.aaAuto(this))));
+        o.row(toggle(o, this::aaDelayLabel, 0xFF37474F, () -> {
+            int cur = Prefs.aaDelay(this), next = AutoStart.DELAYS[0];
+            for (int i = 0; i < AutoStart.DELAYS.length; i++) {
+                if (AutoStart.DELAYS[i] == cur) next = AutoStart.DELAYS[(i + 1) % AutoStart.DELAYS.length];
+            }
+            Prefs.setAaDelay(this, next);
+        }), o.btn("🚗 Aplikacja Android Auto", 0xFF37474F, true, () -> pickRole("aa")));
         o.cancel("✖ Zamknij");
         o.show();
     }
@@ -1652,46 +1745,25 @@ public class MainActivity extends Activity {
     }
 
     private void tools() {
-        Okno o = new Okno(this, "🛠 Narzędzia radia",
+        Okno o = new Okno(this, "🛠 Serwis i narzędzia radia",
                 "Skróty do ekranów producenta. W menu fabrycznym zmieniaj tylko to, co znasz – zrób najpierw zdjęcie.");
-        o.row(o.btn("🔐 Menu fabryczne (8888) – mikrofon MIC", 0xFFC62828, true,
+        o.row(o.btn("🔐 Menu fabryczne (8888)", 0xFFC62828, true,
                 () -> openComp("com.xygala.pvcanset", "com.xygala.pvcanset.PassDialogActivity")));
-        o.row(o.btn("⚙ Ustawienia pojazdu (Głośność → mikrofon)", Ui.SLATE, true,
+        o.row(o.btn("⚙ Ustawienia pojazdu", Ui.SLATE, true,
                         () -> openComp("com.xyauto.Settings", "com.xyauto.Settings.MainActivity")),
-                o.btn("🎚 Efekt dźwiękowy / korektor", Ui.PURPLE, true,
+                o.btn("🎚 Korektor dźwięku", Ui.PURPLE, true,
                         () -> openComp("com.xy.tda7729", "com.xy.tda7729.MainActivity")));
-        o.row(o.btn("🎤 Test mikrofonów (który słyszy?)", 0xFFAD1457, true, () -> MicTest.show(this)));
-        boolean can = Prefs.canOn(this);
-        o.row(o.btn(can ? "⛽ Dane z CAN: WŁĄCZONE (kliknij, by wyłączyć)" : "⛽ Dane z CAN: wyłączone (kliknij – test)",
-                        can ? 0xFF2E7D32 : 0xFF00695C, true, () -> {
-                            boolean nw = !Prefs.canOn(this);
-                            Prefs.setCanOn(this, nw);
-                            if (nw) CanBus.start(this);
-                            else CanBus.stop();
-                            toast(nw ? "Dane z CAN włączone – Paliwo i Zasięg na Pulpicie" : "Dane z CAN wyłączone");
-                            recreate();
-                        }),
-                o.btn("🔎 Podgląd CAN", 0xFF00838F, true, this::canView));
-        o.row(o.btn("🔎 Szukaj serwerów aktualizacji", 0xFF1565C0, true, () -> {
-            UpdScan.start(this);
-        }), o.btn("📸 Zrzuty wszystkich ekranów", 0xFF6A1B9A, true, this::shotAll));
-        o.row(o.btn("🔬 Sonda CAN – bezpieczna", 0xFF455A64, true, () -> CanProbe.run(this)),
-                o.btn("📻 Zapisz aplikację radia FM", 0xFFAD1457, true, this::exportRadioApks));
-        o.row(o.btn("🎙 Test mikrofonu (nagraj i odsłuchaj)", Ui.GREEN, true,
-                        () -> openComp("com.android.soundrecorder", "com.android.soundrecorder.SoundRecorder")),
-                o.btn("📶 Ustawienia Bluetooth radia", Ui.BLUE, true,
-                        () -> openComp("com.autochips.bluetooth", "com.autochips.bluetooth.BtSettingsActivity")));
         o.row(o.btn("📷 Kamera / wejście AV", 0xFF37474F, true,
                         () -> openComp("com.autochips.android.backcar", "com.autochips.android.backcar.AVInActivity")),
                 o.btn("🎥 Rejestrator DVR", 0xFF37474F, true,
                         () -> openComp("com.autochips.android.backcar", "com.autochips.android.backcar.DVRActivity")));
-        o.row(o.btn("🚙 Dane auta (CAN – Car Set)", 0xFF2E7D32, true, () -> openPkg("com.xygala.canbus")),
+        o.row(o.btn("🎤 Test mikrofonów", 0xFFAD1457, true, () -> MicTest.show(this)),
                 o.btn("🛰 Test GPS", 0xFF1565C0, true,
                         () -> openComp("com.mediatek.ygps", "com.mediatek.ygps.YgpsActivity")));
         o.row(o.btn("ℹ Informacje o systemie", Ui.SLATE, true,
                         () -> openComp("com.xyauto.Settings", "com.xyauto.Settings.SystemInfoActivity")),
-                o.btn("🧪 EngineerMode (zaawansowane!)", 0xFF6D4C41, true,
-                        () -> openComp("com.mediatek.engineermode", "com.mediatek.engineermode.EngineerMode")));
+                o.btn("🗑 Usuń aplikacje", Ui.RED, true, this::uninstallMenu));
+        o.row(o.btn("📄 Zapisz diagnostykę (plik dla Claude)", 0xFF00695C, true, this::diagnose));
         o.cancel("✖ Zamknij");
         o.show();
     }
@@ -2499,32 +2571,6 @@ public class MainActivity extends Activity {
         settingsInfo.setBackground(Ui.round(this, Ui.CARD, 14));
         col.addView(settingsInfo);
 
-        LinearLayout r1 = new LinearLayout(this);
-        r1.setOrientation(LinearLayout.HORIZONTAL);
-        r1.addView(Ui.button(this, "🪟 Zezwól na okienka nad aplikacjami", Ui.BLUE, 18, v -> openOverlay()),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        r1.addView(Ui.button(this, "🧪 Pokaż testowe powiadomienie", Ui.PURPLE, 18, v -> {
-            if (!Popup.canDraw(this)) {
-                toast("Najpierw zezwól na okienka");
-                return;
-            }
-            Popup.showNotif(this, J.obj("t", "notif", "key", "test", "app", "Test",
-                    "title", "Radio Centrum", "text", "Tak będą wyglądać SMS-y i wiadomości z telefonu."));
-        }), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        col.addView(r1);
-
-        LinearLayout r2 = new LinearLayout(this);
-        r2.setOrientation(LinearLayout.HORIZONTAL);
-        r2.addView(Ui.button(this, "📡 Radio widoczne dla telefonu (parowanie)", Ui.TEAL, 18, v -> {
-            Intent i = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
-            i.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
-            safeStart(i);
-        }), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        r2.addView(Ui.button(this, "⚙ Ustawienia Bluetooth radia", Ui.SLATE, 18,
-                        v -> safeStart(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        col.addView(r2);
-
         LinearLayout r3 = new LinearLayout(this);
         r3.setOrientation(LinearLayout.HORIZONTAL);
         r3.setGravity(Gravity.CENTER_VERTICAL);
@@ -2549,97 +2595,27 @@ public class MainActivity extends Activity {
         }), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
         col.addView(r3);
 
-        col.addView(Ui.text(this, "🚗 Nauka świateł auta (zrób raz, na postoju z włączonym silnikiem lub zapłonem):",
-                17, Ui.WHITE, true), Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, this, 6));
-        LinearLayout rl = new LinearLayout(this);
-        rl.setOrientation(LinearLayout.HORIZONTAL);
-        rl.addView(Ui.button(this, "1️⃣ Światła ZGASZONE → zapisz", Ui.SLATE, 18, v -> lightStepOff()),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        rl.addView(Ui.button(this, "2️⃣ Światła ZAPALONE → zapisz", 0xFFF9A825, 18, v -> lightStepOn()),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        col.addView(rl);
-
-        final Button voice = Ui.button(this, voiceLabel(), 0xFF6D4C41, 18, null);
-        voice.setOnClickListener(v -> {
-            Prefs.setVoiceMode(this, (Prefs.voiceMode(this) + 1) % Mowa.MODES.length);
-            voice.setText(voiceLabel());
-            refreshStatus();
-        });
-        LinearLayout rv = new LinearLayout(this);
-        rv.setOrientation(LinearLayout.HORIZONTAL);
-        rv.addView(voice, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f, this, 6));
-        rv.addView(Ui.button(this, "🔊 Test głosu", Ui.BLUE, 18, v -> {
-            if (!Mowa.speak(this, "Test. Radio Centrum czyta wiadomości.")) toast("Brak połączenia z telefonem");
-        }), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        col.addView(rv);
-
-        final Button aaT = Ui.button(this, aaLabel(), 0xFF1565C0, 18, null);
-        aaT.setOnClickListener(v -> {
-            Prefs.setAaAuto(this, !Prefs.aaAuto(this));
-            aaT.setText(aaLabel());
-        });
-        final Button aaD = Ui.button(this, aaDelayLabel(), 0xFF37474F, 18, null);
-        aaD.setOnClickListener(v -> {
-            int cur = Prefs.aaDelay(this), next = AutoStart.DELAYS[0];
-            for (int i = 0; i < AutoStart.DELAYS.length; i++) {
-                if (AutoStart.DELAYS[i] == cur) next = AutoStart.DELAYS[(i + 1) % AutoStart.DELAYS.length];
+        if (!Popup.canDraw(this))
+            col.addView(Ui.button(this, "🪟 Zezwól na okienka nad aplikacjami", Ui.RED, 18, v -> openOverlay()),
+                    Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, this, 6));
+        int unk = IkonaYanosika.unknown().length;
+        Object[][] cats = {
+                {"🧭 Nawigacja i Yanosik" + (unk > 0 ? " (" + unk + ")" : ""), 0xFF2E7D32, (Runnable) this::navMenu},
+                {"🚗 Auto: CAN, biegi, światła", 0xFF00838F, (Runnable) this::carMenu},
+                {"📞 Telefon i głos", 0xFF1565C0, (Runnable) this::phoneMenu},
+                {"📻 Radio i start", 0xFFE65100, (Runnable) this::radioMenu},
+                {"🛠 Serwis i narzędzia radia", 0xFF455A64, (Runnable) this::tools},
+                {"📄 Zapisz diagnostykę", 0xFF00695C, (Runnable) this::diagnose}};
+        for (int i = 0; i < cats.length; i += 2) {
+            LinearLayout rc = new LinearLayout(this);
+            rc.setOrientation(LinearLayout.HORIZONTAL);
+            for (int k = i; k < i + 2 && k < cats.length; k++) {
+                final Runnable run = (Runnable) cats[k][2];
+                rc.addView(Ui.button(this, (String) cats[k][0], (Integer) cats[k][1], 18, v -> run.run()),
+                        Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
             }
-            Prefs.setAaDelay(this, next);
-            aaD.setText(aaDelayLabel());
-        });
-        final Button fmT = Ui.button(this, fmLabel(), 0xFFE65100, 18, null);
-        fmT.setOnClickListener(v -> {
-            Prefs.setFmAuto(this, !Prefs.fmAuto(this));
-            fmT.setText(fmLabel());
-        });
-        col.addView(fmT);
-        final Button shT = Ui.button(this, shiftLabel(), 0xFF00897B, 18, null);
-        shT.setOnClickListener(v -> {
-            int cur = Prefs.shiftRpm(this), next = Prefs.SHIFT_RPM[0];
-            for (int i = 0; i < Prefs.SHIFT_RPM.length; i++) {
-                if (Prefs.SHIFT_RPM[i] == cur) next = Prefs.SHIFT_RPM[(i + 1) % Prefs.SHIFT_RPM.length];
-            }
-            Prefs.setShiftRpm(this, next);
-            shT.setText(shiftLabel());
-        });
-        col.addView(shT);
-        col.addView(Ui.button(this, "🔊 Test: znak podpowiedzi biegu", 0xFF00695C, 18, v -> Auto.sayShift(this)));
-        LinearLayout ra = new LinearLayout(this);
-        ra.setOrientation(LinearLayout.HORIZONTAL);
-        ra.addView(aaT, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        ra.addView(aaD, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        col.addView(ra);
-
-        // wybór aplikacji (przeniesione z menu „Więcej”)
-        LinearLayout rr = new LinearLayout(this);
-        rr.setOrientation(LinearLayout.HORIZONTAL);
-        rr.addView(Ui.buttonFit(this, "🚗 Aplikacja Android Auto", 0xFF37474F, 18, v -> pickRole("aa")),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        rr.addView(Ui.buttonFit(this, "Nawigacja", 0xFF2E7D32, 18, v -> pickRole("nav")),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        rr.addView(Ui.buttonFit(this, "📻 Aplikacja radia", 0xFFE65100, 18, v -> pickRole("radio")),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1, this, 6));
-        col.addView(rr);
-
-        final Button cam = Ui.button(this, camLabel(), 0xFFC62828, 18, null);
-        cam.setOnClickListener(v -> {
-            Prefs.setCamAlerts(this, !Prefs.camAlerts(this));
-            cam.setText(camLabel());
-        });
-        col.addView(cam, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, this, 6));
-
-        final Button auto = Ui.button(this, autoLabel(), Ui.ORANGE, 18, null);
-        auto.setOnClickListener(v -> {
-            Prefs.setAutoRead(this, !Prefs.autoRead(this));
-            auto.setText(autoLabel());
-        });
-        col.addView(auto, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, this, 6));
-
-        col.addView(Ui.button(this, "📄 Zapisz diagnostykę radia (plik dla Claude)", 0xFF00695C, 18, v -> diagnose()),
-                Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, this, 6));
-
-        col.addView(Ui.button(this, "🔄 Pobierz wszystko ponownie z telefonu", 0xFF3949AB, 18, v -> sync()),
-                Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, this, 6));
+            col.addView(rc);
+        }
         return sv;
     }
 
