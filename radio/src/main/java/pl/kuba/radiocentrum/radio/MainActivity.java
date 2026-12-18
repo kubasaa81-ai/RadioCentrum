@@ -136,7 +136,7 @@ public class MainActivity extends Activity {
         phoneTabs.addView(tabCalls, Ui.lp(Ui.dp(this, 150), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 4));
         phoneTabs.addView(tabContacts, Ui.lp(Ui.dp(this, 150), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 4));
         top.addView(phoneTabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        Button moreBtn = Ui.button(this, "☰ Więcej", Ui.SLATE, 18, v -> moreMenu());
+        Button moreBtn = Ui.button(this, "☰ Więcej  v" + myVersion(), Ui.SLATE, 18, v -> moreMenu());
         top.addView(moreBtn, Ui.lp(Ui.dp(this, 160), ViewGroup.LayoutParams.MATCH_PARENT, 0, this, 4));
         root.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 60)));
 
@@ -2353,7 +2353,7 @@ public class MainActivity extends Activity {
             homeWazeBtn = Ui.buttonFit(this, wazeLabel(), 0xFF0277BD, 18, v -> wazeObok());
             bottom.addView(homeWazeBtn, Ui.lp(0, Ui.dp(this, 56), 1, this, 4));
         }
-        bottom.addView(Ui.buttonFit(this, "☰ Więcej", Ui.SLATE, 18, v -> moreMenu()),
+        bottom.addView(Ui.buttonFit(this, "☰ Więcej  v" + myVersion(), Ui.SLATE, 18, v -> moreMenu()),
                 Ui.lp(Ui.dp(this, 150), Ui.dp(this, 56), 0, this, 4));
         col.addView(bottom);
         return col;

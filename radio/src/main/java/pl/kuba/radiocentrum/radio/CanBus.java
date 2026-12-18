@@ -586,6 +586,19 @@ final class CanBus {
         return c > 0 ? c : 7.5f;
     }
 
+    /** Za ile km średnie spalanie przeliczy się z jazdy; 0 = przy następnym tankowaniu; -1 = nie wiadomo. */
+    static int kmToNextCons() {
+        if (app == null || mileageKm < 0) return -1;
+        Paliwo.init(app);
+        if (Paliwo.consFromLog() > 0) return 0;
+        SharedPreferences sp = p();
+        int bKm = sp.getInt("baseKm", -1);
+        if (bKm < 0 || mileageKm < bKm) return -1;
+        int dKm = mileageKm - bKm;
+        if (dKm < 300) return 300 - dKm; // pierwszy wynik dopiero po 300 km od tankowania
+        return Math.max(1, sp.getInt("updKm", bKm) + 100 - mileageKm);
+    }
+
     static boolean consLearned() {
         if (app != null) Paliwo.init(app);
         return app != null && (Paliwo.consFromLog() > 0 || p().getFloat("cons", 0) > 0);

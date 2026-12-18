@@ -202,6 +202,31 @@ final class Paliwo {
         return r;
     }
 
+    /**
+     * Plan z ostatniego tankowania (zamrożony do następnego): litry po tankowaniu × spalanie z chwili tankowania.
+     * Porównanie z tym, ile paliwa naprawdę ubyło → spokojnie / normalnie / ostro.
+     */
+    static String sinceRefuel(Context c) {
+        JSONArray lg = log();
+        if (lg.length() == 0) return "";
+        JSONObject e = lg.optJSONObject(lg.length() - 1);
+        int after = e.optInt("after"), range = rangeAtRefuel(c), ks = kmSinceRefuel(c);
+        if (after <= 0 || range <= 0 || ks < 0) return "";
+        float consAt = after * 100f / range;
+        StringBuilder sb = new StringBuilder(String.format(Locale.US,
+                "Od tankowania: %d km z %d km (%d L × %.1f l/100) – zostało wg planu %d km\n",
+                ks, range, after, consAt, Math.max(0, range - ks)));
+        if (ks >= 150 && CanBus.fuelL >= 0) {
+            float used = after - CanBus.fuelL, plan = ks * consAt / 100f;
+            float real = used * 100f / ks;
+            String how = used < plan - 2 ? "spokojnie 👍" : used > plan + 2 ? "ostrzej niż zwykle" : "normalnie";
+            sb.append(String.format(Locale.US, "Jazda od tankowania: %.1f l/100 km – %s\n", real, how));
+        } else if (ks < 150) {
+            sb.append("Ocena jazdy (spokojnie / ostro) po 150 km od tankowania (wskaźnik po tankowaniu długo stoi)\n");
+        }
+        return sb.toString();
+    }
+
     static JSONArray log() {
         try {
             return new JSONArray(p().getString("log", "[]"));
@@ -234,8 +259,11 @@ final class Paliwo {
         app = a.getApplicationContext();
         StringBuilder sb = new StringBuilder();
         sb.append("W baku: ").append(CanBus.fuelText()).append("   ·   zasięg: ").append(CanBus.rangeText()).append("\n");
+        int nx = CanBus.kmToNextCons();
+        String when = nx > 0 ? "przeliczy się za " + nx + " km" : nx == 0 ? "przeliczy się przy następnym tankowaniu" : "przeliczy się samo";
         sb.append(String.format(Locale.US, "Średnie spalanie: %.1f l/100 km", CanBus.consumption()))
-                .append(CanBus.consLearned() ? " (z Twojej jazdy)" : " (domyślne – wyliczy się samo)").append("\n");
+                .append(CanBus.consLearned() ? " (z Twojej jazdy – " + when + ")" : " (domyślne – " + when + ")").append("\n");
+        sb.append(sinceRefuel(a));
         sb.append("Przebieg: ").append(CanBus.mileageKm < 0 ? "–" : CanBus.mileageKm + " km");
         sb.append("\nAkumulator: ").append(Auto.battText());
         sb.append("\nSerwis / olej: ").append(Auto.serviceText(a));
