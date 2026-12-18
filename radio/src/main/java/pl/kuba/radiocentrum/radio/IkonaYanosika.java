@@ -90,7 +90,9 @@ final class IkonaYanosika {
     }
 
     /** Zrób zdjęcie, wytnij ikonę, rozpoznaj. Zawsze woła done (najpóźniej po ~1,5 s). */
-    static void capture(Context c, Rect r, Done done) {
+    static void capture(Context c, Rect r, Done done0) {
+        final Done done = (l, sg) -> h.post(() -> done0.done(l, sg)); // wynik na ekran, obróbka zdjęcia w tle
+        final Handler bg = Bg.h();
         final MediaProjection p = proj;
         if (p == null || r == null || r.width() < 8 || r.height() < 8 || !enabled(c)) {
             done.done(null, null);
@@ -134,12 +136,12 @@ final class IkonaYanosika {
                     done.done(null, null);
                 } finally {
                     if (img != null) img.close();
-                    h.post(end);
+                    bg.post(end);
                 }
-            }, h);
+            }, bg);
             vd[0] = p.createVirtualDisplay("rc-ikona", w, hh, dm.densityDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, ir.getSurface(), null, h);
-            h.postDelayed(() -> {
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, ir.getSurface(), null, bg);
+            bg.postDelayed(() -> {
                 if (fin[0]) return;
                 fin[0] = true;
                 end.run();

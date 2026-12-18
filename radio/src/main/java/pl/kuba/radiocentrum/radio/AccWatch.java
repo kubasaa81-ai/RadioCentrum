@@ -47,7 +47,7 @@ final class AccWatch {
             "com.autochips.intent.action.SLEEP", "com.autochips.intent.action.WAKEUP",
     };
 
-    private static final Map<String, String> snap = new HashMap<>();
+    private static final Map<String, String> snap = new java.util.concurrent.ConcurrentHashMap<>();
     /** null = nie wiadomo, true = radio obudzone, false = zgaszone. */
     private static volatile Boolean carOn;
     /** Telefon dostał polecenie „włącz Yanosika” (car_on). Wysyłamy je TYLKO przy światłach albo jeździe. */
@@ -56,6 +56,7 @@ final class AccWatch {
     private static volatile boolean lampOff;
     private static int fastCount;
     private static Handler lampH;
+    private static Runnable dSys, dG, dS;
     private static ContentResolver res;
     /** Światła: reaguj dopiero, gdy stan utrzyma się 3 s (przy kluczyku sygnał chwilę „mruga”). */
     private static final Runnable lampCheck = () -> {
@@ -168,19 +169,25 @@ final class AccWatch {
         }, f);
 
         // zmiany w ustawieniach systemu (moduł CAN/MCU często zapisuje tam stan ACC)
-        Handler h = new Handler(Looper.getMainLooper());
+        final Handler h = Bg.h(); // ustawienia czytamy w tle, nie na ekranie radia
         lampH = h;
         final ContentResolver cr = s.getContentResolver();
         res = cr;
         takeSnap(cr, "system");
         takeSnap(cr, "global");
         takeSnap(cr, "secure");
+        dSys = () -> diff(cr, "system");
+        dG = () -> diff(cr, "global");
+        dS = () -> diff(cr, "secure");
         ContentObserver ob = new ContentObserver(h) {
             @Override
             public void onChange(boolean self, Uri uri) {
                 String u = String.valueOf(uri);
-                String table = u.contains("global") ? "global" : u.contains("secure") ? "secure" : "system";
-                diff(cr, table);
+                final String table = u.contains("global") ? "global" : u.contains("secure") ? "secure" : "system";
+                // radio zapisuje ustawienia nawet kilka razy na sekundę → czytamy najwyżej co 0,4 s
+                Runnable r = table.equals("global") ? dG : table.equals("secure") ? dS : dSys;
+                h.removeCallbacks(r);
+                h.postDelayed(r, 400);
             }
         };
         try {

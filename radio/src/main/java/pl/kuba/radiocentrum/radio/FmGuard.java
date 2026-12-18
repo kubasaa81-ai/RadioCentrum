@@ -24,7 +24,7 @@ final class FmGuard {
     private FmGuard() {
     }
 
-    private static final Handler h = new Handler(Looper.getMainLooper());
+    private static final Handler h = Bg.h(); // w tle – sprawdzanie co 1 s nie blokuje ekranu
     private static final Pattern PIID = Pattern.compile("piid:(\\d+)");
 
     private static Context app;
