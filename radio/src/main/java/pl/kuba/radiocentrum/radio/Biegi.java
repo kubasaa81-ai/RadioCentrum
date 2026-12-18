@@ -113,6 +113,7 @@ final class Biegi {
         if (g > 1 && rpm < 1200 && spd >= 15) {
             int t = g - 1;
             if (rpm * ratio[g - 1] / ratio[t - 1] > 3000) t = 0; // po redukcji za wysokie obroty – nie podpowiadaj
+            if (t < 2) t = 0; // na „jedynkę” nie podpowiadamy – przy toczeniu się na dwójce to tylko przeszkadza
             if (t == 0) {
                 lowSince = 0;
                 return;
