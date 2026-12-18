@@ -274,6 +274,8 @@ final class Diagnostyka {
         }
         sb.append("\nOkna teraz na ekranie:\n").append(YanRadio.windows(YanRadio.instance, false)).append('\n');
 
+        sec(sb, "ZACIĘCIA RADIO CENTRUM (co blokowało ekran)");
+        sb.append(Zaciecia.read(c));
         sec(sb, "DZIENNIK SYSTEMU (kto zamyka aplikacje)");
         // zdarzenia systemu (zabicia procesów, wymuszone zatrzymania) + ActivityManager – bez zalewu z FM i ekranu
         logcat(sb, new String[]{"logcat", "-d", "-v", "time", "-b", "events"},

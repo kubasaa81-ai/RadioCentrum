@@ -95,6 +95,7 @@ public class RadioService extends Service implements Link.Handler {
         instance = this;
         running = true;
         main = new Handler(Looper.getMainLooper());
+        Zaciecia.start(this); // zapisuje, co blokuje ekran radia (do diagnostyki)
         startForeground(1, buildNotification());
         Store.load(this);
         Bledy.install(); // zapis błędów do Pobranych

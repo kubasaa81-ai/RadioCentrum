@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             if (carView != null) {
-                boolean on = LightSensor.isOn(MainActivity.this);
+                boolean on = lightsCached(); // czytane w tle
                 carView.setLights(on);
                 carText.setText(on ? "💡 Światła włączone" : "Światła wyłączone");
                 carText.setTextColor(on ? 0xFFFFE57F : Ui.GREY);
@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Zaciecia.start(this);
         Bledy.install();
         RadioService.start(this);
         Store.load(this);
@@ -2045,7 +2046,8 @@ public class MainActivity extends Activity {
             dataVals[3].setText((b < 0 ? "–" : "➤ " + DIRS[Math.round(b / 45f) % 8]) + " / "
                     + (Fotoradary.maxKmh > 0 ? Fotoradary.maxKmh + " km/h" : "–"));
         }
-        Pogoda.tick(this);
+        final android.content.Context ac = getApplicationContext();
+        Bg.h().post(() -> Pogoda.tick(ac)); // odczyt z auta / pogoda w tle
         dataVals[1].setText(Pogoda.text());
         double tc = Pogoda.tempC;
         dataVals[1].setTextColor(Double.isNaN(tc) ? Ui.WHITE : tc <= 3 ? 0xFF81D4FA : tc >= 28 ? 0xFFFFAB40 : Ui.WHITE);
@@ -2068,7 +2070,7 @@ public class MainActivity extends Activity {
             int ra = Paliwo.rangeAtRefuel(this);
             dataVals[7].setText((ks < 0 ? "–" : ks + " km") + (ra > 0 ? " / " + ra + " km" : ""));
         }
-        boolean on = LightSensor.isOn(this);
+        boolean on = lightsCached();
         dataVals[5].setText(on ? "💡 WŁ" : "wył.");
         dataVals[5].setTextColor(on ? 0xFFFFE57F : Ui.WHITE);
         int bat = Store.phoneBat;
@@ -2248,6 +2250,20 @@ public class MainActivity extends Activity {
         bar.addView(Ui.buttonFit(this, "☰\nv" + myVersion(), Ui.SLATE, 16, v -> moreMenu()),
                 Ui.lp(Ui.dp(this, 64), Ui.dp(this, 64), 0, this, 3));
         return bar;
+    }
+
+    private static volatile boolean lightsOn;
+    private static volatile long lightsAsked;
+
+    /** Stan świateł z ostatniego odczytu w tle (odczyt ustawień radia potrafi się zawiesić na kilka sekund). */
+    private boolean lightsCached() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lightsAsked > 1500) {
+            lightsAsked = now;
+            final android.content.Context ac = getApplicationContext();
+            Bg.h().post(() -> lightsOn = LightSensor.isOn(ac));
+        }
+        return lightsOn;
     }
 
     /** Numer wersji radia (ten sam co na GitHubie: v194 itd.). */
