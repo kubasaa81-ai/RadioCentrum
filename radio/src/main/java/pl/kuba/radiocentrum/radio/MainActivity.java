@@ -2245,9 +2245,18 @@ public class MainActivity extends Activity {
         bar.addView(hs, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         bar.addView(Ui.buttonFit(this, "➕", Ui.TEAL, 22, v -> chooseHomeApps()),
                 Ui.lp(Ui.dp(this, 64), Ui.dp(this, 64), 0, this, 3));
-        bar.addView(Ui.buttonFit(this, "☰", Ui.SLATE, 22, v -> moreMenu()),
+        bar.addView(Ui.buttonFit(this, "☰\nv" + myVersion(), Ui.SLATE, 16, v -> moreMenu()),
                 Ui.lp(Ui.dp(this, 64), Ui.dp(this, 64), 0, this, 3));
         return bar;
+    }
+
+    /** Numer wersji radia (ten sam co na GitHubie: v194 itd.). */
+    private int myVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private View buildHomeApps() {
