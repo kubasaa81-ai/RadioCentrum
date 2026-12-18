@@ -554,17 +554,20 @@ final class CanBus {
         int updKm = sp.getInt("updKm", bKm);
         if (km - updKm < 100) return; // co 100 km
         int dKm = km - bKm, dF = bFuel - fuel;
-        if (dKm < 300) { // wskaźnik po tankowaniu „stoi” – za wcześnie na wiarygodny wynik
+        // przelicza co 100 km; zaraz po tankowaniu wskaźnik „stoi” na pełnym – wtedy wynik wychodzi
+        // nierealnie mały (< 4 l/100) i jest pomijany, a wczesne wyniki ważą mniej (patrz w poniżej)
+        if (dKm < 300 && dF > 0 && dF * 100f / dKm < 4) {
             sp.edit().putInt("updKm", km).apply();
             return;
         }
         SharedPreferences.Editor e = sp.edit().putInt("updKm", km);
         if (dF >= 1) {
             float c = dF * 100f / dKm;
-            if (c > 3 && c < 20) {
+            if (c >= 4 && c < 20) {
                 float prev = sp.getFloat("consPrev", 0);
                 float w = Math.min(1f, dKm / 600f);
-                e.putFloat("cons", prev > 0 ? prev * (1 - w) + c * w : c);
+                if (prev <= 0) prev = 7.5f; // brak wcześniejszego wyniku – mieszaj z domyślnym
+                e.putFloat("cons", prev * (1 - w) + c * w);
             }
         }
         e.apply();
@@ -595,8 +598,7 @@ final class CanBus {
         int bKm = sp.getInt("baseKm", -1);
         if (bKm < 0 || mileageKm < bKm) return -1;
         int dKm = mileageKm - bKm;
-        if (dKm < 300) return 300 - dKm; // pierwszy wynik dopiero po 300 km od tankowania
-        return Math.max(1, sp.getInt("updKm", bKm) + 100 - mileageKm);
+        return Math.max(1, sp.getInt("updKm", bKm) + 100 - mileageKm); // co 100 km od ostatniego przeliczenia
     }
 
     static boolean consLearned() {
