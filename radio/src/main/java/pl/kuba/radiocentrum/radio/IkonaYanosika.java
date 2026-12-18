@@ -155,8 +155,15 @@ final class IkonaYanosika {
         }
     }
 
+    /**
+     * Podpis ikony: środek obrazka (bez 15% brzegu – tam bywa tło mapy i ramka okienka, które za każdym razem
+     * wyglądają inaczej), zmniejszony do 12×12.
+     */
     static int[] sign(Bitmap b) {
-        Bitmap s = Bitmap.createScaledBitmap(b, N, N, true);
+        int mx = b.getWidth() * 15 / 100, my = b.getHeight() * 15 / 100;
+        Bitmap mid = Bitmap.createBitmap(b, mx, my, Math.max(1, b.getWidth() - 2 * mx), Math.max(1, b.getHeight() - 2 * my));
+        Bitmap s = Bitmap.createScaledBitmap(mid, N, N, true);
+        if (mid != b) mid.recycle();
         int[] out = new int[N * N * 3];
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++) {
@@ -197,8 +204,9 @@ final class IkonaYanosika {
 
     /** Najbliższy zapamiętany wzór (średnia różnica kolorów < 22). */
     private static String match(Context c, int[] sig) {
+        rebuild(c);
         JSONArray t = load(c);
-        double best = 22;
+        double best = 1e9;
         String lab = null;
         for (int i = 0; i < t.length(); i++) {
             JSONObject o = t.optJSONObject(i);
@@ -209,7 +217,40 @@ final class IkonaYanosika {
                 lab = o.optString("l");
             }
         }
-        return lab;
+        boolean ok = lab != null && best < LIMIT;
+        AccWatch.log("Ikony Yanosika: " + (lab == null ? "brak nauczonych wzorów"
+                : (ok ? "rozpoznano „" : "nie pasuje – najbliżej „") + lab + "” (różnica "
+                + Math.round(best) + ", próg " + LIMIT + ", wzorów " + t.length() + ")"));
+        return ok ? lab : null;
+    }
+
+    private static final int LIMIT = 28;
+
+    /**
+     * Raz po zmianie sposobu liczenia podpisu: zbuduj bazę wzorów od nowa z nazwanych obrazków
+     * w Pobrane/RadioCentrum-ikony (np. „20261217-081530-Roboty_drogowe.png”) – nauka nie przepada.
+     */
+    static synchronized void rebuild(Context c) {
+        android.content.SharedPreferences sp = c.getSharedPreferences("rc", Context.MODE_PRIVATE);
+        if (sp.getInt("ikonyVer", 1) >= 2) return;
+        sp.edit().putInt("ikonyVer", 2).apply();
+        store(c).delete();
+        File[] fs = dir().listFiles((d, n) -> n.matches("\\d{8}-\\d{6}-.+\\.png"));
+        if (fs == null) return;
+        java.util.Arrays.sort(fs, (a, b) -> a.getName().compareTo(b.getName())); // najnowsze na końcu wygrywają
+        int n = 0;
+        for (File f : fs) {
+            String label = f.getName().substring(16, f.getName().length() - 4).replace('_', ' ').trim();
+            if (label.isEmpty() || label.equals("nieznany")) continue;
+            Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (b == null) continue;
+            int[] sig = sign(b);
+            b.recycle();
+            forget(c, sig);
+            learn(c, label, sig);
+            n++;
+        }
+        AccWatch.log("Ikony Yanosika: baza wzorów odbudowana z " + n + " obrazków");
     }
 
     /** Zapamiętaj wygląd ikony z nazwą potwierdzoną przez bazę (np. „Kamera na światłach”). */

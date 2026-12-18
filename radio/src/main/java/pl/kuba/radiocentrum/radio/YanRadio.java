@@ -203,7 +203,14 @@ public class YanRadio extends AccessibilityService {
         final String fLabel = label, fIds = ids, fAll = all;
         final int fDist = distM;
         final List<String> fInfo = info;
-        if (iconOnly && !confirm) {
+        // ogólny napis („Zagrożenie”, „Utrudnienie”) – ikona mówi dokładniej (np. roboty drogowe)
+        boolean generic = !iconOnly && (label.equals("Zagrożenie") || label.equals("Utrudnienie"));
+        if (generic && !confirm) {
+            IkonaYanosika.capture(this, iconRect, (icon, isig) -> {
+                if (icon != null) AccWatch.log("Yanosik: napis „" + fLabel + "”, ikona: " + icon);
+                finish(icon != null ? icon : fLabel, fIds, fInfo, fDist, fAll, false);
+            });
+        } else if (iconOnly && !confirm) {
             // sam obrazek: 1) rozpoznaj ikonę z ekranu, 2) jak się nie da – baza fotoradarów/kamer przed autem
             IkonaYanosika.capture(this, iconRect, (icon, isig) -> {
                 String g = icon, src = "ikona";
