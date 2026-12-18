@@ -507,7 +507,7 @@ public class MainActivity extends Activity {
     /** Pasek stanu i opis w Ustawieniach – odświeżane co 1,5 s. */
     private void refreshStatus() {
         // górny pasek = Bluetooth, napis nad Wi-Fi = Wi-Fi – widać osobno oba połączenia z telefonem
-        boolean bt = "Bluetooth".equals(Store.linkKind) || Store.phoneBt;
+        boolean bt = "Bluetooth".equals(Store.linkKind) || Store.phoneBt || sysBtCached();
         boolean viaWifi = "Wi-Fi".equals(Store.linkKind);
         boolean wifiSeen = viaWifi || System.currentTimeMillis() - Store.wifiSeenAt < 12000;
         if (Store.linkKind != null) {
@@ -2250,6 +2250,43 @@ public class MainActivity extends Activity {
         bar.addView(Ui.buttonFit(this, "☰\nv" + myVersion(), Ui.SLATE, 16, v -> moreMenu()),
                 Ui.lp(Ui.dp(this, 64), Ui.dp(this, 64), 0, this, 3));
         return bar;
+    }
+
+    private static volatile boolean sysBt;
+    private static volatile long sysBtAsked;
+
+    /**
+     * Czy radio ma połączenie Bluetooth z telefonem w systemie (rozmowy / muzyka) – to samo, co ikona u góry.
+     * Czytane w tle (zapytania o Bluetooth potrafią się zawiesić).
+     */
+    private boolean sysBtCached() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - sysBtAsked > 3000) {
+            sysBtAsked = now;
+            Bg.h().post(() -> {
+                boolean on = false;
+                try {
+                    BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+                    if (a != null && a.isEnabled()) {
+                        try { // ukryte w Androidzie, ale działa: stan połączenia całego adaptera
+                            Object r = BluetoothAdapter.class.getMethod("getConnectionState").invoke(a);
+                            on = r instanceof Integer && (Integer) r == BluetoothAdapter.STATE_CONNECTED;
+                        } catch (Throwable ignored) {
+                        }
+                        for (int prof : new int[]{1, 2, 11, 16}) { // słuchawka, A2DP, A2DP-odbiornik, zestaw głośnomówiący
+                            if (on) break;
+                            try {
+                                on = a.getProfileConnectionState(prof) == BluetoothAdapter.STATE_CONNECTED;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                sysBt = on;
+            });
+        }
+        return sysBt;
     }
 
     private static volatile boolean lightsOn;
