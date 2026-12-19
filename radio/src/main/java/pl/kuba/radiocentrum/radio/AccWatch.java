@@ -173,9 +173,14 @@ final class AccWatch {
         lampH = h;
         final ContentResolver cr = s.getContentResolver();
         res = cr;
-        takeSnap(cr, "system");
-        takeSnap(cr, "global");
-        takeSnap(cr, "secure");
+        // pierwszy odczyt wszystkich ustawień – w tle (przy starcie radia potrafił trwać kilka sekund)
+        h.post(() -> {
+            takeSnap(cr, "system");
+            takeSnap(cr, "global");
+            takeSnap(cr, "secure");
+            // radio uruchomione przy włączonych światłach
+            if ("1".equals(snap.get("system:Headlamp"))) h.postDelayed(lampCheck, 3000);
+        });
         dSys = () -> diff(cr, "system");
         dG = () -> diff(cr, "global");
         dS = () -> diff(cr, "secure");
@@ -197,8 +202,6 @@ final class AccWatch {
         } catch (Exception e) {
             log("nie mogę obserwować ustawień: " + e.getMessage());
         }
-        // radio uruchomione przy włączonych światłach
-        if ("1".equals(snap.get("system:Headlamp"))) h.postDelayed(lampCheck, 3000);
     }
 
     private static void takeSnap(ContentResolver cr, String table) {

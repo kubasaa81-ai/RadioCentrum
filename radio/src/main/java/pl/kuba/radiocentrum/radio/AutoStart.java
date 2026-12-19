@@ -141,7 +141,7 @@ final class AutoStart {
             long[] back = {8000, 14000, 22000, 32000, 45000, 60000};
             for (int k = 0; k < back.length; k++) {
                 final int n = k + 1;
-                h.postDelayed(() -> yanBack(app, n), pulpitAt + back[k]);
+                h.postDelayed(() -> Bg.h().post(() -> yanBack(app, n)), pulpitAt + back[k]); // sprawdzanie okien w tle
             }
             return;
         }
