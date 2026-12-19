@@ -208,7 +208,14 @@ public class YanRadio extends AccessibilityService {
         alertKey = key;
         alertAt = now;
         recent.put(key, now);
-        boolean confirm = iconOnly && ids.contains("InformConfirm");
+        boolean ask = iconOnly && ids.contains("InformConfirm");
+        // Yanosik pyta „czy nadal jest?” już PRZED punktem (np. prace drogowe za 250 m) – to też ostrzeżenie do
+        // powiedzenia; milczymy tylko, gdy pyta po minięciu (brak odległości / 0 m)
+        boolean confirm = ask && distM <= 0;
+        if (ask && !confirm) {
+            iconOnly = true;
+            label = "Ostrzeżenie";
+        }
         final String fLabel = label, fIds = ids, fAll = all;
         final int fDist = distM;
         final List<String> fInfo = info;
