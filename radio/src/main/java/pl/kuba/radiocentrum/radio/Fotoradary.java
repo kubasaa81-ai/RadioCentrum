@@ -143,7 +143,7 @@ final class Fotoradary {
         for (String prov : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
             try {
                 if (!lm.isProviderEnabled(prov)) continue;
-                lm.requestLocationUpdates(prov, 1000, 0, listener, Looper.getMainLooper());
+                lm.requestLocationUpdates(prov, 1000, 0, listener, Bg.h().getLooper()); // liczenie odległości do fotoradarów w tle
                 Location l = lm.getLastKnownLocation(prov);
                 if (l != null && last == null) onLocation(app, l);
             } catch (Exception ignored) {

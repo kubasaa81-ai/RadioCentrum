@@ -35,7 +35,7 @@ final class Mowa {
         final Context app = c.getApplicationContext();
         am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
         try {
-            tts = new TextToSpeech(app, st -> {
+            tts = new TextToSpeech(app, st -> Bg.h().post(() -> { // ustawienie języka potrafi trwać sekundy – w tle
                 if (st == TextToSpeech.SUCCESS && tts != null) {
                     int r = tts.setLanguage(new Locale("pl", "PL"));
                     polish = r >= TextToSpeech.LANG_AVAILABLE;
@@ -68,7 +68,7 @@ final class Mowa {
                     ready = true;
                     if (polish) BiegGlos.prepare(app, tts); // nagraj „jeden… sześć” do podpowiedzi biegów
                 }
-            });
+            }));
         } catch (Exception ignored) {
         }
     }

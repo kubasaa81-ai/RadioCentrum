@@ -27,7 +27,22 @@ public class YanRadio extends AccessibilityService {
     /** Czytaj ostrzeżenia Yanosika (do historii w dzienniku). Okienek nie pokazujemy – Yanosik ma swoje. */
     static final boolean READ_YAN = true;
     static final boolean YAN_POPUP = false;
-    private final Handler h = new Handler(Looper.getMainLooper());
+    /**
+     * Wszystkie odczyty okien (Yanosik, Waze) idą na osobny wątek – zapytania o okna innych aplikacji
+     * potrafią czekać kilka sekund i wtedy zawieszały ekran radia.
+     */
+    private static Handler yanH;
+
+    private static synchronized Handler yanH() {
+        if (yanH == null) {
+            android.os.HandlerThread t = new android.os.HandlerThread("rc-yanosik");
+            t.start();
+            yanH = new Handler(t.getLooper());
+        }
+        return yanH;
+    }
+
+    private final Handler h = yanH();
     private long lastScan;
     private String lastDump = "";
     private String alertKey = "";
@@ -60,26 +75,20 @@ public class YanRadio extends AccessibilityService {
         }
         if (LOG_WAZE) {
             long t = System.currentTimeMillis();
-            if (t - lastWaze >= 1000) wazeScan();
-            else {
-                h.removeCallbacks(wazeLater);
-                h.postDelayed(wazeLater, 1000);
-            }
+            h.removeCallbacks(wazeLater);
+            h.postDelayed(wazeLater, t - lastWaze >= 1000 ? 0 : 1000);
         }
         if (!READ_YAN) return; // odczyt Yanosika na razie wyłączony
         long now = System.currentTimeMillis();
-        if (now - lastScan < 500) {
-            h.removeCallbacks(scanLater);
-            h.postDelayed(scanLater, 500);
-            return;
-        }
-        scan();
+        // nigdy nie czytamy okien tutaj (na ekranie radia) – tylko zlecamy wątkowi w tle
+        h.removeCallbacks(scanLater);
+        h.postDelayed(scanLater, now - lastScan < 500 ? 500 : 0);
     }
 
     private final Runnable scanLater = this::scan;
 
     /** Test: zapisuj do dziennika, co Waze pokazuje tekstem (policja, fotoradar, zagrożenie…). */
-    static final boolean LOG_WAZE = true;
+    static final boolean LOG_WAZE = false; // test Waze skończony – czytanie okien Waze tylko obciążało radio
     private long lastWaze;
     private String lastWazeSig = "";
     private final Runnable wazeLater = this::wazeScan;
