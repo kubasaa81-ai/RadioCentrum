@@ -103,6 +103,7 @@ public class RadioService extends Service implements Link.Handler {
         Fotoradary.load(this);
         Fotoradary.start(this);
         Net.start(this);
+        Glosnosci.restore(this); // zapamiętane głośności kanałów
         FmGuard.start(this); // Yanosik wycisza radio FM → po komunikacie włącz je z powrotem
         new Thread(() -> YanRadio.ensureOn(this), "rc-pomocnik").start(); // radio wyłączyło pomocnika → włącz
         // start radia: Android Auto (ZLink), potem Pulpit

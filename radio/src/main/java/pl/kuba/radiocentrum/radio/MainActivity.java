@@ -1395,7 +1395,8 @@ public class MainActivity extends Activity {
                 o.btn("🚗 Auto: CAN, biegi, światła", 0xFF00838F, true, this::carMenu));
         o.row(o.btn("📞 Telefon i głos", 0xFF1565C0, true, this::phoneMenu),
                 o.btn("📻 Radio i start", 0xFFE65100, true, this::radioMenu));
-        o.row(o.btn("🛠 Serwis i narzędzia radia", 0xFF455A64, true, this::tools));
+        o.row(o.btn("🔊 Głośności kanałów", 0xFFAD1457, true, () -> Glosnosci.show(this)),
+                o.btn("🛠 Serwis i narzędzia radia", 0xFF455A64, true, this::tools));
     }
 
     /** Przycisk-przełącznik: po kliknięciu zmienia ustawienie i od razu pokazuje nowy napis (okno zostaje). */
@@ -2666,6 +2667,7 @@ public class MainActivity extends Activity {
                 {"🚗 Auto: CAN, biegi, światła", 0xFF00838F, (Runnable) this::carMenu},
                 {"📞 Telefon i głos", 0xFF1565C0, (Runnable) this::phoneMenu},
                 {"📻 Radio i start", 0xFFE65100, (Runnable) this::radioMenu},
+                {"🔊 Głośności kanałów", 0xFFAD1457, (Runnable) () -> Glosnosci.show(this)},
                 {"🛠 Serwis i narzędzia radia", 0xFF455A64, (Runnable) this::tools},
                 {"📄 Zapisz diagnostykę", 0xFF00695C, (Runnable) this::diagnose}};
         for (int i = 0; i < cats.length; i += 2) {
