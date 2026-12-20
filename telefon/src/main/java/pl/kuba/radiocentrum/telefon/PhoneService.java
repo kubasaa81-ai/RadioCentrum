@@ -188,10 +188,10 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
         main.postDelayed(new Runnable() {
             @Override
             public void run() {
-                // co 3 s „ping”; radio odpowiada „pong”. Cisza > 9 s = połączenie zerwane → szukaj od nowa
+                // co 3 s „ping”; radio odpowiada „pong”. Cisza > 30 s = połączenie zerwane → szukaj od nowa
                 Link l = link;
                 if (l != null && !l.isClosed()) {
-                    if (System.currentTimeMillis() - l.lastRx > 9000) {
+                    if (System.currentTimeMillis() - l.lastRx > 30000) { // 30 s – telefon w kieszeni bywa wolniejszy
                         status = "Rozłączono – szukam radia…";
                         l.close();
                     } else {
@@ -539,11 +539,12 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
                 break;
             case "car_on":
                 carOff = false;
+                final boolean again = m.optBoolean("again");
                 main.post(() -> {
                     main.removeCallbacks(yanStop);
                     yanTries = 0;
                     if (!Yanosik.running(this)) {
-                        Yanosik.add("Radio się włączyło");
+                        Yanosik.add(again ? "↻ Połączenie z radiem odnowione (auto już jedzie)" : "Radio się włączyło");
                         String msg = Yanosik.start(this);
                         if (msg != null) send(J.obj("t", "toast", "text", msg));
                     }

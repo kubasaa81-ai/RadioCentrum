@@ -121,7 +121,7 @@ final class AccWatch {
         }
         if (engineKnown()) {
             if (lastRpm >= 300) {
-                if (yanOn) RadioService.sendToPhone(J.obj("t", "car_on"));
+                if (yanOn) RadioService.sendToPhone(J.obj("t", "car_on", "again", true)); // tylko ponowne połączenie
                 else yanOn("silnik pracuje (po połączeniu)");
             } else if (yanOn) {
                 off("silnik zgaszony (po połączeniu)");
@@ -136,7 +136,7 @@ final class AccWatch {
             return;
         }
         if (yanOn) {
-            RadioService.sendToPhone(J.obj("t", "car_on"));
+            RadioService.sendToPhone(J.obj("t", "car_on", "again", true));
         } else if ("1".equals(v)) {
             yanOn("światła włączone (po połączeniu)");
         } else {

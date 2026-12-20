@@ -339,11 +339,11 @@ public class RadioService extends Service implements Link.Handler {
         }
     }
 
-    /** Telefon pinguje co 3 s: cisza > 9 s = telefon zniknął → od razu „Telefon niepołączony”. */
+    /** Telefon pinguje co 3 s: cisza > 30 s = telefon zniknął → od razu „Telefon niepołączony”. */
     private void watchLoop() {
         while (running) {
             Link l = link;
-            if (l != null && !l.isClosed() && l.hb && System.currentTimeMillis() - l.lastRx > 9000) l.close();
+            if (l != null && !l.isClosed() && l.hb && System.currentTimeMillis() - l.lastRx > 30000) l.close(); // 30 s: krótkie zacięcia Wi-Fi/telefonu nie zrywają połączenia
             sleep(1000);
         }
     }
