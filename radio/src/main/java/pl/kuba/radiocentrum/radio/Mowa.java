@@ -92,6 +92,12 @@ final class Mowa {
 
     /** @return false gdy nie było jak przeczytać. */
     @SuppressWarnings("deprecation")
+    private static android.os.Bundle vol() {
+        android.os.Bundle b = new android.os.Bundle();
+        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Glosnosci.gain); // suwak „Głos Radio Centrum”
+        return b;
+    }
+
     static boolean speak(Context c, String text) {
         if (text == null || text.isEmpty()) return true;
         int mode = Prefs.voiceMode(c);
@@ -102,7 +108,7 @@ final class Mowa {
                 am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
             }
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rc");
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, vol(), "rc");
             return true;
         }
         String route = mode == 3 ? "media" : "call";
@@ -116,7 +122,7 @@ final class Mowa {
         if (am != null) {
             am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
         }
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rc-shift");
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, vol(), "rc-shift");
         return true;
     }
 }

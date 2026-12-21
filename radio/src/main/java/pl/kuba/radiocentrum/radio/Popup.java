@@ -647,7 +647,7 @@ final class Popup {
                         rate, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT,
                         pcm.length, android.media.AudioTrack.MODE_STATIC);
                 t.write(pcm, 0, pcm.length);
-                t.setStereoVolume(1f, 1f);
+                t.setStereoVolume(Glosnosci.gain, Glosnosci.gain);
                 FmGuard.own();
                 t.play();
                 Thread.sleep(pcm.length * 1000L / (rate * 2) + 200);

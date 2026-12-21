@@ -213,7 +213,8 @@ final class BiegGlos {
                             AudioFormat.ENCODING_PCM_16BIT, d.length, AudioTrack.MODE_STATIC);
                 }
                 t.write(d, 0, d.length);
-                t.setStereoVolume(1f, 1f);
+                t.setStereoVolume(Glosnosci.gain, Glosnosci.gain); // suwak „Głos Radio Centrum”
+                Glosnosci.duckOn();
                 FmGuard.own();
                 t.play();
                 // czekaj, aż naprawdę doodtwarza do końca (nie „na oko”) – wtedy nie ucina końcówki
@@ -225,6 +226,7 @@ final class BiegGlos {
                 Thread.sleep(150);
             } catch (Throwable ignored) {
             } finally {
+                Glosnosci.duckOff();
                 if (t != null) {
                     try {
                         t.stop();
