@@ -32,7 +32,7 @@ final class Glosnosci {
 
     static void load(Context c) {
         gain = p(c).getInt("glos", 100) / 100f;
-        duck = p(c).getBoolean("duck", false);
+        duck = false; // w tym radiu FM przy „ściszaniu” wyłącza się całkiem – funkcja wyłączona na stałe
         if (amS == null) amS = (AudioManager) c.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
     }
 
@@ -214,13 +214,6 @@ final class Glosnosci {
         });
         vb.addView(vs, new LinearLayout.LayoutParams(-1, Ui.dp(a, 44)));
         o.view(vb);
-        final android.widget.Button[] db = new android.widget.Button[1];
-        db[0] = o.btn(duckLabel(), 0xFF2E7D32, false, () -> {
-            duck = !duck;
-            p(a).edit().putBoolean("duck", duck).apply();
-            db[0].setText(duckLabel());
-        });
-        o.row(db[0]);
         refresh(am, streams, bars, vals);
         o.row(o.btn("🔄 Odśwież", Ui.BLUE, false, () -> refresh(am, streams, bars, vals)),
                 o.btn("↩ Nie pilnuj (zapomnij)", 0xFF6D4C41, false, () -> {
