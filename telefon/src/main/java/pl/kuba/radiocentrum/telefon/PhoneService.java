@@ -821,7 +821,11 @@ public class PhoneService extends NotificationListenerService implements Link.Ha
     }
 
     public void requestFileList() {
-        send(J.obj("t", "listfiles"));
+        requestFileList("");
+    }
+
+    public void requestFileList(String dir) {
+        send(J.obj("t", "listfiles", "dir", dir == null ? "" : dir));
     }
 
     public void requestFile(String name) {

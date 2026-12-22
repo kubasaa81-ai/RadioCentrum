@@ -517,8 +517,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Lista plików z Pobranych w radiu → wybór → zapis w Pobranych telefonu. */
+    /** Lista plików z Pobranych w radiu (z podfolderami) → wybór → zapis w Pobranych telefonu. */
     private void radioFiles() {
+        radioFiles("");
+    }
+
+    private void radioFiles(final String dir) {
         final PhoneService s = PhoneService.instance;
         if (s == null || !s.isConnected()) {
             toast("Brak połączenia z radiem");
@@ -530,34 +534,57 @@ public class MainActivity extends Activity {
                 toast(err);
                 return;
             }
-            if (list.length() == 0) {
+            final boolean sub = !dir.isEmpty();
+            int extra = sub ? 1 : 0;
+            final String[] names = new String[list.length() + extra];
+            final boolean[] isDir = new boolean[list.length() + extra];
+            String[] labels = new String[list.length() + extra];
+            if (sub) {
+                names[0] = "..";
+                isDir[0] = true;
+                labels[0] = "⬆ Wyżej (wróć)";
+            }
+            for (int i = 0; i < list.length(); i++) {
+                org.json.JSONObject o = list.optJSONObject(i);
+                int k = i + extra;
+                names[k] = o == null ? "" : o.optString("n");
+                isDir[k] = o != null && o.optBoolean("dir");
+                if (isDir[k]) {
+                    labels[k] = "📁 " + names[k] + "\nfolder · " + (o == null ? 0 : o.optInt("c")) + " plików";
+                } else {
+                    long sz = o == null ? 0 : o.optLong("s");
+                    String size = sz >= 1024 * 1024 ? String.format(Locale.US, "%.1f MB", sz / 1048576.0)
+                            : String.format(Locale.US, "%d kB", Math.max(1, sz / 1024));
+                    labels[k] = "📄 " + names[k] + "\n" + size;
+                }
+            }
+            if (labels.length == 0) {
                 toast("W Pobranych w radiu nie ma plików");
                 return;
             }
-            final String[] names = new String[list.length()];
-            String[] labels = new String[list.length()];
-            for (int i = 0; i < list.length(); i++) {
-                org.json.JSONObject o = list.optJSONObject(i);
-                names[i] = o == null ? "" : o.optString("n");
-                long sz = o == null ? 0 : o.optLong("s");
-                String size = sz >= 1024 * 1024 ? String.format(Locale.US, "%.1f MB", sz / 1048576.0)
-                        : String.format(Locale.US, "%d kB", Math.max(1, sz / 1024));
-                labels[i] = names[i] + "\n" + size;
-            }
             new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle("Pliki w radiu (Pobrane)")
+                    .setTitle(sub ? "Radio: Pobrane/" + dir : "Pliki w radiu (Pobrane)")
                     .setItems(labels, (d, w) -> {
+                        if (isDir[w]) {
+                            if ("..".equals(names[w])) {
+                                int cut = dir.lastIndexOf('/');
+                                radioFiles(cut < 0 ? "" : dir.substring(0, cut));
+                            } else {
+                                radioFiles(sub ? dir + "/" + names[w] : names[w]);
+                            }
+                            return;
+                        }
                         PhoneService ps = PhoneService.instance;
                         if (ps != null) {
-                            ps.requestFile(names[w]);
+                            ps.requestFile(sub ? dir + "/" + names[w] : names[w]);
                             toast("Pobieram: " + names[w] + " – chwilę to potrwa");
                         }
                     })
                     .setNegativeButton("Zamknij", null)
                     .show();
         };
-        s.requestFileList();
-        toast("Pytam radio o pliki…");
+        s.requestFileList(dir);
+        toast(dir.isEmpty() ? "Pytam radio o pliki…" : "Otwieram folder " + dir + "…");
     }
 
     private Button yanButton;

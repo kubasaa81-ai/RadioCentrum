@@ -478,26 +478,42 @@ public class RadioService extends Service implements Link.Handler {
         }
     }
 
-    private void sendFileList() {
-        org.json.JSONArray arr = new org.json.JSONArray();
-        java.io.File[] fs = downloadsDir().listFiles();
-        if (fs != null) {
-            java.util.Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-            for (java.io.File f : fs) {
-                if (f.isFile()) arr.put(J.obj("n", f.getName(), "s", f.length(), "d", f.lastModified()));
-            }
-        }
-        sendNow(J.obj("t", "files", "list", arr,
-                "err", fs == null ? "Radio nie ma dostępu do Pobranych – w Radio Centrum zezwól na dostęp do plików" : null));
+    /** Ścieżka w Pobranych (np. „RadioCentrum-ikony/a.png”) – bez wychodzenia poza Pobrane. */
+    private java.io.File inDownloads(String rel) {
+        if (rel == null) rel = "";
+        rel = rel.replace('\\', '/');
+        while (rel.startsWith("/")) rel = rel.substring(1);
+        for (String part : rel.split("/")) if (part.equals("..")) return null;
+        return rel.isEmpty() ? downloadsDir() : new java.io.File(downloadsDir(), rel);
     }
 
-    private void sendFile(String name) {
-        if (name == null || name.isEmpty() || name.contains("/")) return;
-        java.io.File f = new java.io.File(downloadsDir(), name);
-        if (!f.isFile()) {
-            sendNow(J.obj("t", "toast", "text", "Nie ma takiego pliku: " + name));
+    private void sendFileList(String dir) {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        java.io.File d = inDownloads(dir);
+        java.io.File[] fs = d == null ? null : d.listFiles();
+        if (fs != null) {
+            java.util.Arrays.sort(fs, (a, b) -> a.isDirectory() != b.isDirectory() ? (a.isDirectory() ? -1 : 1)
+                    : a.isDirectory() ? a.getName().compareToIgnoreCase(b.getName())
+                    : Long.compare(b.lastModified(), a.lastModified()));
+            for (java.io.File f : fs) {
+                if (f.getName().startsWith(".")) continue;
+                if (f.isDirectory()) {
+                    String[] in = f.list();
+                    arr.put(J.obj("n", f.getName(), "dir", true, "c", in == null ? 0 : in.length));
+                } else if (f.isFile()) arr.put(J.obj("n", f.getName(), "s", f.length(), "d", f.lastModified()));
+            }
+        }
+        sendNow(J.obj("t", "files", "list", arr, "dir", dir == null ? "" : dir,
+                "err", fs == null ? "Radio nie ma dostępu do tego folderu – w Radio Centrum zezwól na dostęp do plików" : null));
+    }
+
+    private void sendFile(String path) {
+        java.io.File f = inDownloads(path);
+        if (f == null || !f.isFile()) {
+            sendNow(J.obj("t", "toast", "text", "Nie ma takiego pliku: " + path));
             return;
         }
+        String name = f.getName(); // na telefon trafia pod samą nazwą
         if (!sendNow(J.obj("t", "file_begin", "name", name, "size", f.length()))) return;
         try (java.io.InputStream in = new java.io.FileInputStream(f)) {
             byte[] buf = new byte[48 * 1024];
@@ -554,7 +570,8 @@ public class RadioService extends Service implements Link.Handler {
                 Auto.sendState(this, false);
                 return;
             case "listfiles":
-                new Thread(this::sendFileList, "rc-files").start();
+                final String fdir = m.optString("dir", "");
+                new Thread(() -> sendFileList(fdir), "rc-files").start();
                 return;
             case "getfile":
                 final String fname = m.optString("name");
