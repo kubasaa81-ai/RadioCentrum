@@ -14,7 +14,7 @@ import java.util.Locale;
 
 /**
  * Stały dziennik CAN: każda ZMIENIONA ramka (bez identycznych powtórek) z godziną, do pliku dziennego
- * Pobrane/RadioCentrum-CAN/CAN-dziennik-RRRRMMDD.txt. Zapis paczkami co 5 s w tle, pliki starsze niż 31 dni są kasowane.
+ * Pobrane/CAN-dziennik-RRRRMMDD.txt. Zapis paczkami co 5 s w tle, pliki starsze niż 31 dni są kasowane.
  */
 final class CanDziennik {
     static volatile boolean on;
@@ -24,6 +24,15 @@ final class CanDziennik {
 
     static void load(Context c) {
         on = c.getSharedPreferences("rc", Context.MODE_PRIVATE).getBoolean("canJournal", false);
+        Bg.h().post(() -> { // pliki z v211 leżały w podfolderze – przenieś je do Pobranych
+            try {
+                File old = new File(dir(), "RadioCentrum-CAN");
+                File[] fs = old.listFiles();
+                if (fs != null) for (File f : fs) f.renameTo(new File(dir(), f.getName()));
+                old.delete();
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     static void set(Context c, boolean v) {
@@ -34,7 +43,8 @@ final class CanDziennik {
     }
 
     static File dir() {
-        return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "RadioCentrum-CAN");
+        // prosto w Pobranych (bez podfolderu) – tak jest widoczny w „Pliki w radiu” na telefonie
+        return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
     }
 
     /** Zmieniona ramka (wywoływane z CanBus). */
@@ -107,7 +117,7 @@ final class CanDziennik {
             n++;
         }
         return (on ? "🔴 Dziennik CAN nagrywa (każda zmiana ramki, z godziną). " : "Dziennik CAN wyłączony. ")
-                + "Plików: " + n + ", razem " + (sum / 1024) + " KB – Pobrane/RadioCentrum-CAN.";
+                + "Plików: " + n + ", razem " + (sum / 1024) + " KB – Pobrane, pliki CAN-dziennik-…";
     }
 
     private CanDziennik() {
