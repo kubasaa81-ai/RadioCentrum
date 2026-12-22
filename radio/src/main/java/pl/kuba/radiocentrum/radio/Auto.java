@@ -405,7 +405,7 @@ final class Auto {
             SharedPreferences p = c.getSharedPreferences("rc_auto", Context.MODE_PRIVATE);
             org.json.JSONArray a = new org.json.JSONArray(p.getString("trips", "[]"));
             org.json.JSONArray out = new org.json.JSONArray();
-            long cut = end - 7L * 24 * 3600 * 1000;
+            long cut = end - 31L * 24 * 3600 * 1000; // miesiąc historii tras
             for (int i = 0; i < a.length(); i++) {
                 org.json.JSONObject e = a.optJSONObject(i);
                 if (e != null && e.optLong("end") >= cut) out.put(e);
@@ -414,6 +414,15 @@ final class Auto {
                     "min", Math.round((end - start) / 60000.0), "max", Fotoradary.maxKmh));
             p.edit().putString("trips", out.toString()).apply();
         } catch (Exception ignored) {
+        }
+    }
+
+    /** Wszystkie zapisane trasy (do 31 dni). */
+    static org.json.JSONArray allTrips(Context c) {
+        try {
+            return new org.json.JSONArray(c.getSharedPreferences("rc_auto", Context.MODE_PRIVATE).getString("trips", "[]"));
+        } catch (Exception e) {
+            return new org.json.JSONArray();
         }
     }
 

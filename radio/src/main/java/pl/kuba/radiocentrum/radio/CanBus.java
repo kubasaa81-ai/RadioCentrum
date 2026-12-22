@@ -556,8 +556,10 @@ final class CanBus {
         int dKm = km - bKm, dF = bFuel - fuel;
         // przelicza co 100 km; zaraz po tankowaniu wskaźnik „stoi” na pełnym – wtedy wynik wychodzi
         // nierealnie mały (< 4 l/100) i jest pomijany, a wczesne wyniki ważą mniej (patrz w poniżej)
-        if (dKm < 300 && dF > 0 && dF * 100f / dKm < 4) {
-            sp.edit().putInt("updKm", km).apply();
+        if (dKm < 300 && dF >= 0 && dF * 100f / dKm < 4) {
+            sp.edit().putInt("updKm", km).putString("consSkip", String.format(java.util.Locale.US,
+                    "ostatnio pominięte: wskaźnik pokazał tylko %d L na %d km (%.1f l/100) – po tankowaniu wskaźnik długo stoi",
+                    dF, dKm, dF * 100f / dKm)).apply();
             return;
         }
         SharedPreferences.Editor e = sp.edit().putInt("updKm", km);
@@ -567,7 +569,7 @@ final class CanBus {
                 float prev = sp.getFloat("consPrev", 0);
                 float w = Math.min(1f, dKm / 600f);
                 if (prev <= 0) prev = 7.5f; // brak wcześniejszego wyniku – mieszaj z domyślnym
-                e.putFloat("cons", prev * (1 - w) + c * w);
+                e.putFloat("cons", prev * (1 - w) + c * w).remove("consSkip");
             }
         }
         e.apply();
@@ -599,6 +601,11 @@ final class CanBus {
         if (bKm < 0 || mileageKm < bKm) return -1;
         int dKm = mileageKm - bKm;
         return Math.max(1, sp.getInt("updKm", bKm) + 100 - mileageKm); // co 100 km od ostatniego przeliczenia
+    }
+
+    /** Dlaczego ostatnio nie przeliczyło spalania (albo pusty tekst). */
+    static String consSkip() {
+        return app == null ? "" : p().getString("consSkip", "");
     }
 
     static boolean consLearned() {

@@ -1233,6 +1233,7 @@ public class MainActivity extends Activity {
                     });
                 }
                 if (idx == 4) {
+                    tile.setOnClickListener(v -> Trasy.show(this)); // historia tras z miesiąca
                     tile.setOnLongClickListener(v -> {
                         Fotoradary.resetTrip();
                         toast("Trasa wyzerowana");
@@ -1244,7 +1245,7 @@ public class MainActivity extends Activity {
             gridData.addView(rowD, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
         left.addView(gridData, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        TextView hintTrip = Ui.text(this, "Przytrzymaj „Dystans / czas jazdy”, aby wyzerować", 12, 0xFF78909C, false);
+        TextView hintTrip = Ui.text(this, "Kliknij „Dystans / czas jazdy” – historia tras; przytrzymaj – wyzeruj", 12, 0xFF78909C, false);
         hintTrip.setGravity(Gravity.CENTER);
         left.addView(hintTrip);
         homeFullBtn = Ui.buttonFit(this, "⛶ Pulpit na cały ekran", 0xFF0277BD, 17, v -> fullScreen());

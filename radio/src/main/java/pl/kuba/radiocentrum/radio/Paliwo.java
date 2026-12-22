@@ -263,6 +263,9 @@ final class Paliwo {
         String when = nx > 0 ? "przeliczy się za " + nx + " km" : nx == 0 ? "przeliczy się przy następnym tankowaniu" : "przeliczy się samo";
         sb.append(String.format(Locale.US, "Średnie spalanie: %.1f l/100 km", CanBus.consumption()))
                 .append(CanBus.consLearned() ? " (z Twojej jazdy – " + when + ")" : " (domyślne – " + when + ")").append("\n");
+        if (!CanBus.consLearned() && !CanBus.consSkip().isEmpty())
+            sb.append("   ↳ ").append(CanBus.consSkip()).append("\n");
+        sb.append("   („~” przy zasięgu znika, gdy spalanie wyliczy się z Twojej jazdy)\n");
         sb.append(sinceRefuel(a));
         sb.append("Przebieg: ").append(CanBus.mileageKm < 0 ? "–" : CanBus.mileageKm + " km");
         sb.append("\nAkumulator: ").append(Auto.battText());
