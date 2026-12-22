@@ -2468,7 +2468,27 @@ public class MainActivity extends Activity {
         return ref[0];
     }
 
+    private static volatile List<AppItem> appCache;
+    private static volatile long appCacheAt;
+
+    /** Lista aplikacji z pamięci (ikony wczytują się długo) – odświeżana w tle co minutę. */
     private List<AppItem> loadApps() {
+        List<AppItem> c = appCache;
+        if (c == null) {
+            c = loadAppsNow();
+            appCache = c;
+            appCacheAt = System.currentTimeMillis();
+        } else if (System.currentTimeMillis() - appCacheAt > 60000) {
+            appCacheAt = System.currentTimeMillis();
+            Bg.h().post(() -> appCache = loadAppsNow());
+        }
+        java.util.Set<String> favs = Prefs.favs(this);
+        List<AppItem> out = new ArrayList<>(c);
+        for (AppItem a : out) a.fav = favs.contains(a.cn.flattenToString());
+        return out;
+    }
+
+    private List<AppItem> loadAppsNow() {
         android.content.pm.PackageManager pm = getPackageManager();
         Intent i = new Intent(Intent.ACTION_MAIN);
         i.addCategory(Intent.CATEGORY_LAUNCHER);

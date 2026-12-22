@@ -99,9 +99,12 @@ public class RadioService extends Service implements Link.Handler {
         startForeground(1, buildNotification());
         Store.load(this);
         Bledy.install(); // zapis błędów do Pobranych
-        Mowa.init(this);
-        Fotoradary.load(this);
-        Fotoradary.start(this);
+        final android.content.Context app = getApplicationContext();
+        Bg.h().post(() -> Mowa.init(app)); // syntezator i baza fotoradarów – w tle (przy starcie trwało to sekundy)
+        Bg.h().post(() -> {
+            Fotoradary.load(app);
+            main.post(() -> Fotoradary.start(app));
+        });
         Net.start(this);
         Glosnosci.restore(this); // zapamiętane głośności kanałów
         FmGuard.start(this); // Yanosik wycisza radio FM → po komunikacie włącz je z powrotem

@@ -154,10 +154,14 @@ final class Store {
         }
     }
 
+    /** Zapis w tle – duże listy (połączenia) potrafiły zatrzymać ekran radia na kilka sekund. */
     private static void writeFile(Context c, String name, JSONArray a) {
-        try (OutputStream out = new FileOutputStream(new File(c.getFilesDir(), name))) {
-            out.write(a.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-        }
+        final File f = new File(c.getFilesDir(), name);
+        Bg.h().post(() -> {
+            try (OutputStream out = new FileOutputStream(f)) {
+                out.write(a.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+            }
+        });
     }
 }

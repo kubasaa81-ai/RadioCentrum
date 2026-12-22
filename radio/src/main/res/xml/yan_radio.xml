@@ -6,4 +6,5 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/yan_radio_desc"
-    android:notificationTimeout="300" />
+    android:notificationTimeout="300"
+    android:packageNames="pl.neptis.yanosik.mobi.android,com.waze" />

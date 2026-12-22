@@ -319,10 +319,14 @@ final class Fotoradary {
         version++;
         savedAt = System.currentTimeMillis();
         info = "📷 Fotoradary w bazie (cała Polska): " + cams.size();
-        try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(c.getFilesDir(), "cams.json"))) {
-            out.write(J.obj("at", savedAt, "list", a).toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-        }
+        final java.io.File f = new java.io.File(c.getFilesDir(), "cams.json");
+        final long at = savedAt;
+        Bg.h().post(() -> { // zapis bazy w tle
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                out.write(J.obj("at", at, "list", a).toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     private static boolean loaded;
