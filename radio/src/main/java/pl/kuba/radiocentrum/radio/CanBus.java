@@ -458,6 +458,7 @@ final class CanBus {
                 frameLog.add(new java.text.SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT).format(new java.util.Date())
                         + "  " + hx);
                 while (frameLog.size() > 3000) frameLog.removeFirst();
+                CanDziennik.frame(hx); // stały dziennik do pliku (jeśli włączony)
             }
             if (snap != null) {
                 String was = snap.get(key);

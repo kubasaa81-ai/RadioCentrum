@@ -300,5 +300,7 @@ final class AccWatch {
     static void log(String s) {
         String t = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
         RadioService.sendToPhone(J.obj("t", "rlog", "text", "RADIO " + t + ": " + s));
+        CanDziennik.note(s); // te same zdarzenia w dzienniku CAN – łatwiej powiązać ramki z tym, co się działo
+        if (s.contains("ZGASZENIE")) Bg.h().post(CanDziennik::flush); // zanim radio uśnie
     }
 }

@@ -107,6 +107,7 @@ public class RadioService extends Service implements Link.Handler {
         });
         Net.start(this);
         Glosnosci.restore(this); // zapamiętane głośności kanałów
+        CanDziennik.load(this); // stały dziennik CAN – czy nagrywać
         FmGuard.start(this); // Yanosik wycisza radio FM → po komunikacie włącz je z powrotem
         new Thread(() -> YanRadio.ensureOn(this), "rc-pomocnik").start(); // radio wyłączyło pomocnika → włącz
         // start radia: Android Auto (ZLink), potem Pulpit

@@ -1632,7 +1632,7 @@ public class MainActivity extends Activity {
     private void canView() {
         final Okno o = new Okno(this, "🔎 Podgląd CAN", (canLive ? "🔴 NA ŻYWO – odświeżam co 1 s, zmiany zapisuję\n\n" : "")
                 + CanBus.dump()
-                + "\n„💾 Zapisz do pliku” zapisze wszystko w Pobranych – potem pobierz to telefonem.");
+                + "\n„💾 Zapisz do pliku” zapisze wszystko w Pobranych – potem pobierz to telefonem.\n" + CanDziennik.info());
         o.row(canLive
                 ? o.btn("⏹ Koniec – zapisz do pliku", Ui.RED, true, () -> {
                     canLive = false;
@@ -1674,6 +1674,12 @@ public class MainActivity extends Activity {
                     }
                 }),
                 o.btn("📦 Zapisz aplikację CAN", 0xFF5D4037, true, this::exportCanApks));
+        o.row(o.btn(CanDziennik.on ? "⏺ Dziennik CAN: NAGRYWA – wyłącz" : "⏺ Dziennik CAN: włącz (cała jazda do pliku)",
+                CanDziennik.on ? Ui.RED : 0xFF00897B, true, () -> {
+                    CanDziennik.set(this, !CanDziennik.on);
+                    toast(CanDziennik.info());
+                    canView();
+                }));
         o.row(o.btn("🔄 Odśwież", Ui.BLUE, true, this::canView),
                 o.btn("🚙 Fabryczne Dane auta", 0xFF2E7D32, true, () -> openPkg("com.xygala.canbus")));
         o.row(CanBus.searching()
