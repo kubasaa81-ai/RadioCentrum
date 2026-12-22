@@ -325,6 +325,7 @@ final class CanBus {
                 .append(", lampka pasów ").append(beltOff == null ? "–" : beltOff ? "ŚWIECI" : "zgaszona")
                 .append(", pas kierowcy ").append(driverBelt == null ? "–" : driverBelt ? "zapięty" : "ODPIĘTY")
                 .append(passengerUnbelted() ? " → PASAŻER BEZ PASA" : "")
+                .append(", światła ").append(lightsCan == null ? "–" : lightsCan ? "włączone" : "WYŁĄCZONE")
                 .append("\n\n");
         if (snap != null) {
             sb.append("🔍 SZUKANIE ZMIAN – od ").append((System.currentTimeMillis() - snapAt) / 1000).append(" s\n");
@@ -422,6 +423,32 @@ final class CanBus {
     }
 
     /** Ruszasz z zaciągniętym ręcznym → duży znak i sygnał (raz, do opuszczenia ręcznego). */
+    static volatile Boolean lightsCan;
+    static volatile long lightsAt;
+    private static long noLightsSince;
+    private static boolean lightsWarned;
+
+    /** Jazda bez świateł (w Polsce obowiązkowe przez całą dobę) → okienko i sygnał, raz do włączenia świateł. */
+    private static void checkLights() {
+        if (!Boolean.FALSE.equals(lightsCan)) {
+            noLightsSince = 0;
+            lightsWarned = false;
+            Popup.hideAlertIf("lights");
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (Auto.speed() < 20) {
+            noLightsSince = 0;
+            return;
+        }
+        if (noLightsSince == 0) noLightsSince = now;
+        if (now - noLightsSince >= 10000 && !lightsWarned && app != null) {
+            lightsWarned = true;
+            AccWatch.log("💡 Jazda bez świateł – przypomnienie");
+            Popup.showAlert(app, "lights", "", -1);
+        }
+    }
+
     private static void checkHandbrake() {
         if (!Boolean.TRUE.equals(handbrakeUp)) {
             hbCount = 0;
@@ -474,6 +501,14 @@ final class CanBus {
             // sprawdzone w aucie: miga co 0,4 s – bit 0x10 = lewy, bit 0x08 = prawy kierunkowskaz
             final boolean l = (f[4] & 0x10) != 0, r = (f[4] & 0x08) != 0;
             h.post(() -> blinker(l, r));
+            // sprawdzone w aucie 22.12: zgaszenie świateł → bity 0xC0 znikają (C0 → 00), zapalenie → wracają
+            boolean li = (f[4] & 0xC0) != 0;
+            if (!Boolean.valueOf(li).equals(lightsCan)) {
+                if (lightsCan != null) AccWatch.log("💡 Światła (CAN): " + (li ? "włączone" : "WYŁĄCZONE"));
+                lightsCan = li;
+                lightsAt = android.os.SystemClock.elapsedRealtime();
+                h.post(CanBus::checkLights);
+            }
             return;
         }
         if (cmd == 0x7D && f.length >= 6 && (f[2] & 0xff) == 0x02 && (f[3] & 0xff) == 0x06) {
@@ -505,6 +540,7 @@ final class CanBus {
         int fuel = f[15] & 0xff;
         double t = (raw >= 0x8000 ? raw - 0x10000 : raw) / 10.0;
         if (r < 10000) rpm = r;
+        if (Boolean.FALSE.equals(lightsCan)) h.post(CanBus::checkLights);
         // zaraz po włączeniu moduł przez chwilę podaje zera (paliwo 0 L, przebieg 0) – takie ramki pomijamy
         boolean valid = fuel > 0 && fuel < 120 && km > 0 && km < 2000000;
         if (!valid) {

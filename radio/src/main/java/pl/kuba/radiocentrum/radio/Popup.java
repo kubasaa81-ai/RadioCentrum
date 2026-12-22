@@ -296,6 +296,10 @@ final class Popup {
                 icon = "lewy".equals(text) ? "⬅" : "➡";
                 label = "WYŁĄCZ KIERUNKOWSKAZ (" + text.toUpperCase(java.util.Locale.ROOT) + ")";
                 accent = 0xFF7CB342;
+            } else if ("lights".equals(kind)) {
+                icon = "💡";
+                label = "WŁĄCZ ŚWIATŁA!";
+                accent = Ui.ORANGE;
             } else if ("hand".equals(kind)) {
                 icon = "🅿";
                 label = "ZACIĄGNIĘTY RĘCZNY!";
@@ -333,13 +337,13 @@ final class Popup {
                 label = wazeLabel.trim().toUpperCase(java.util.Locale.ROOT); // dokładnie to, co napisał Waze
             }
             boolean road = !"hand".equals(kind) && !kind.startsWith("batt") && !"ice".equals(kind) && !"shift".equals(kind)
-                    && !"belt".equals(kind) && !"blinker".equals(kind);
+                    && !"belt".equals(kind) && !"blinker".equals(kind) && !"lights".equals(kind);
             int lim = road ? limitFrom(low) : 0;
             if (lim <= 0 && "cam".equals(kind) && Fotoradary.nearestM >= 0 && Fotoradary.nearestM < 1500) {
                 lim = Fotoradary.nearestLim;
             }
             int speed = kind.startsWith("batt") || "ice".equals(kind) || "shift".equals(kind) || "belt".equals(kind)
-                    || "blinker".equals(kind) ? 0 : Math.max(0, Auto.speed());
+                    || "blinker".equals(kind) || "lights".equals(kind) ? 0 : Math.max(0, Auto.speed());
 
             // Pulpit na ekranie: podpowiedź biegu i ostrzeżenia Yanosika w polu pod kafelkami
             Sink sk = sink;

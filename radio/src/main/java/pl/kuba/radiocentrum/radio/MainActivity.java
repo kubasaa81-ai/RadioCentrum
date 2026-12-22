@@ -2302,6 +2302,8 @@ public class MainActivity extends Activity {
 
     /** Stan świateł z ostatniego odczytu w tle (odczyt ustawień radia potrafi się zawiesić na kilka sekund). */
     private boolean lightsCached() {
+        // z CAN (pewne, sprawdzone w aucie), gdy moduł CAN odzywa się na bieżąco
+        if (CanBus.lightsCan != null && System.currentTimeMillis() - CanBus.at < 15000) return CanBus.lightsCan;
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lightsAsked > 1500) {
             lightsAsked = now;
