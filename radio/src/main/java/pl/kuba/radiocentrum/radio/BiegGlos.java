@@ -60,6 +60,8 @@ final class BiegGlos {
                         byte[] pc = (byte[]) r[0];
                         int sr = (Integer) r[1];
                         yanUntil = System.currentTimeMillis() + pc.length * 1000L / (2L * Math.max(sr, 1)) + 1500;
+                        AccWatch.log(String.format(java.util.Locale.US, "Głos ostrzeżenia gotowy po %.1f s",
+                                (System.currentTimeMillis() - yanAskedAt) / 1000.0));
                         play(pc, sr, "rc-yan");
                     } else yanUntil = 0;
                 } else if (id != null && id.startsWith("bieg")) {
@@ -103,7 +105,11 @@ final class BiegGlos {
      * Powiedz dowolny tekst tak głośno jak biegi (ostrzeżenia Yanosika): syntezator nagrywa do pliku,
      * potem wzmacniamy i puszczamy tym samym kanałem co biegi – bez zabierania dźwięku radiu.
      */
+    /** Kiedy radio zdecydowało, że powie ostrzeżenie – do dziennika: ile minęło, zanim było słychać. */
+    static volatile long yanAskedAt;
+
     static boolean sayText(String text) {
+        yanAskedAt = System.currentTimeMillis();
         TextToSpeech t = ttsRef;
         if (t == null || dir == null || text == null || text.isEmpty()) return false;
         String id = "yan" + (++yanSeq % 5);
@@ -216,6 +222,9 @@ final class BiegGlos {
                 t.setStereoVolume(Glosnosci.gain, Glosnosci.gain); // suwak „Głos Radio Centrum”
                 Glosnosci.duckOn();
                 FmGuard.own();
+                if ("rc-yan".equals(name))
+                    AccWatch.log(String.format(java.util.Locale.US, "🔊 Ostrzeżenie słychać – %.1f s od pojawienia się okienka Yanosika",
+                            (System.currentTimeMillis() - yanAskedAt) / 1000.0));
                 t.play();
                 // czekaj, aż naprawdę doodtwarza do końca (nie „na oko”) – wtedy nie ucina końcówki
                 long limit = System.currentTimeMillis() + frames * 1000L / sr + 2500;
